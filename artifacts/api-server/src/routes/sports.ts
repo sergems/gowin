@@ -91,9 +91,9 @@ router.get("/football/countries", async (_req, res): Promise<void> => {
         )
       WHERE l.external_id NOT IN ('3', '4', '683', '1')
         AND NOT (
-          (LOWER(l.name) LIKE '%champions league%' AND LOWER(l.name) NOT LIKE '%caf%' AND LOWER(l.name) NOT LIKE '%afc%' AND LOWER(l.name) NOT LIKE '%ofc%' AND LOWER(l.name) NOT LIKE '%concacaf%')
-          OR (LOWER(l.name) LIKE '%europa league%' AND LOWER(l.name) NOT LIKE '%conference%')
-          OR LOWER(l.name) LIKE '%conference league%'
+          (LOWER(l.name) LIKE '%uefa%' AND LOWER(l.name) LIKE '%champions league%')
+          OR (LOWER(l.name) LIKE '%uefa%' AND LOWER(l.name) LIKE '%europa league%' AND LOWER(l.name) NOT LIKE '%conference%')
+          OR (LOWER(l.name) LIKE '%uefa%' AND LOWER(l.name) LIKE '%conference league%')
           OR (LOWER(l.name) LIKE '%super cup%' AND LOWER(l.name) LIKE '%uefa%')
         )
       GROUP BY l.id, l.name, l.league_logo, l.country_name, l.country_logo, l.country_key
@@ -115,22 +115,16 @@ router.get("/football/countries", async (_req, res): Promise<void> => {
           WHERE m.fixture_id = f.id LIMIT 1
         )
       WHERE l.external_id IN ('3', '4', '683', '1')
-        OR (
-          LOWER(l.name) LIKE '%champions league%'
-          AND LOWER(l.name) NOT LIKE '%caf%'
-          AND LOWER(l.name) NOT LIKE '%afc%'
-          AND LOWER(l.name) NOT LIKE '%ofc%'
-          AND LOWER(l.name) NOT LIKE '%concacaf%'
-        )
-        OR (LOWER(l.name) LIKE '%europa league%' AND LOWER(l.name) NOT LIKE '%conference%')
-        OR LOWER(l.name) LIKE '%conference league%'
+        OR (LOWER(l.name) LIKE '%uefa%' AND LOWER(l.name) LIKE '%champions league%')
+        OR (LOWER(l.name) LIKE '%uefa%' AND LOWER(l.name) LIKE '%europa league%' AND LOWER(l.name) NOT LIKE '%conference%')
+        OR (LOWER(l.name) LIKE '%uefa%' AND LOWER(l.name) LIKE '%conference league%')
         OR (LOWER(l.name) LIKE '%super cup%' AND LOWER(l.name) LIKE '%uefa%')
       GROUP BY l.id, l.name, l.league_logo, l.external_id
       ORDER BY
         CASE
-          WHEN LOWER(l.name) LIKE '%champions league%' AND LOWER(l.name) NOT LIKE '%caf%' AND LOWER(l.name) NOT LIKE '%afc%' THEN 1
-          WHEN LOWER(l.name) LIKE '%europa league%' AND LOWER(l.name) NOT LIKE '%conference%' THEN 2
-          WHEN LOWER(l.name) LIKE '%conference league%' THEN 3
+          WHEN LOWER(l.name) LIKE '%uefa%' AND LOWER(l.name) LIKE '%champions league%' THEN 1
+          WHEN LOWER(l.name) LIKE '%uefa%' AND LOWER(l.name) LIKE '%europa league%' AND LOWER(l.name) NOT LIKE '%conference%' THEN 2
+          WHEN LOWER(l.name) LIKE '%uefa%' AND LOWER(l.name) LIKE '%conference league%' THEN 3
           WHEN LOWER(l.name) LIKE '%super cup%' AND LOWER(l.name) LIKE '%uefa%' THEN 4
           ELSE 5
         END,

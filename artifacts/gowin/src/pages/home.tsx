@@ -12,7 +12,7 @@ interface FootballData { featured: LeagueEntry[]; international: LeagueEntry[]; 
 
 const COUNTRY_PRIORITY = ["England", "Spain", "Germany", "Italy", "France", "Netherlands", "Portugal", "Turkey", "Congo DR"];
 
-function isChampionsLeague(n: string) { return /champions league/i.test(n) && !/caf|afc/i.test(n); }
+function isChampionsLeague(n: string) { return /uefa/i.test(n) && /champions league/i.test(n); }
 function isEuropaLeague(n: string)    { return /europa league/i.test(n) && !/conference/i.test(n); }
 function isConferenceLeague(n: string){ return /conference/i.test(n); }
 function isSuperCup(n: string)        { return /super cup/i.test(n) && /uefa/i.test(n); }

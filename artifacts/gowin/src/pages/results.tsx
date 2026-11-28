@@ -14,7 +14,7 @@ const COUNTRY_PRIORITY = ["England", "Spain", "Germany", "Italy", "France", "Net
 
 const UEFA_MATCHERS = [
   (n: string) => /world cup/i.test(n),
-  (n: string) => /champions league/i.test(n) && !/caf|afc/i.test(n),
+  (n: string) => /uefa/i.test(n) && /champions league/i.test(n),
   (n: string) => /europa league/i.test(n) && !/conference/i.test(n),
   (n: string) => /conference/i.test(n),
   (n: string) => /super cup/i.test(n) && /uefa/i.test(n),
