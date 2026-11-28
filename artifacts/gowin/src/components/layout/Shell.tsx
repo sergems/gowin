@@ -636,7 +636,7 @@ export function Shell({ children }: { children: ReactNode }) {
               </Link>
             )}
 
-            {user && user.role === "user" && (
+            {user && (user.role === "user" || user.role === "admin") && (
               <Link href="/referral" title={!open ? t("shell.referral_program") : undefined} onClick={onNav}
                 className={`flex items-center gap-3 rounded-md text-sm font-medium transition-colors
                   ${open ? "px-3 py-2" : "px-0 py-2 justify-center"}

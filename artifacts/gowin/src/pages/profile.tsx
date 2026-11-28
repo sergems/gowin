@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { Link } from "wouter";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -6,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { User, Phone, Lock, CheckCircle, AlertTriangle, Hash, Smartphone, PlusCircle, Pencil } from "lucide-react";
+import { User, Phone, Lock, CheckCircle, AlertTriangle, Hash, Smartphone, PlusCircle, Pencil, Share2 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
 
@@ -243,6 +244,23 @@ export default function Profile() {
               {profile?.role}
             </Badge>
           </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent className="p-4 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
+              <Share2 className="w-4 h-4 text-primary" />
+            </div>
+            <div>
+              <p className="font-semibold text-sm">{t("shell.referral_program")}</p>
+              <p className="text-xs text-muted-foreground">View your referral code, link, and rewards.</p>
+            </div>
+          </div>
+          <Button asChild variant="outline" size="sm">
+            <Link href="/referral">Open</Link>
+          </Button>
         </CardContent>
       </Card>
 
