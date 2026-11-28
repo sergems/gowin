@@ -1,5 +1,5 @@
 import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
-import { useEffect } from "react";
+import { Suspense, lazy, useEffect } from "react";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -11,77 +11,61 @@ import { SiteSettingsProvider } from "@/contexts/SiteSettingsContext";
 import { Shell } from "@/components/layout/Shell";
 import NotFound from "@/pages/not-found";
 
-// Pages
-import Login from "@/pages/login";
-import Register from "@/pages/register";
-import ForgotPassword from "@/pages/forgot-password";
-import ResetPassword from "@/pages/reset-password";
-import ChangePassword from "@/pages/change-password";
-import Home from "@/pages/home";
-import SportsHub from "@/pages/sports";
-import FixtureDetail from "@/pages/fixture-detail";
-import History from "@/pages/history";
-import Results from "@/pages/results";
-import Wallet from "@/pages/wallet";
-import Profile from "@/pages/profile";
-import DepositStatusPage from "@/pages/wallet/DepositStatusPage";
-
-// Live Betting
-import LiveBetting from "@/pages/LiveBetting";
-
-// Admin Pages
-import AdminDashboard from "@/pages/admin/dashboard";
-import AdminUsers from "@/pages/admin/users";
-import AdminFixtures from "@/pages/admin/fixtures";
-import AdminBets from "@/pages/admin/bets";
-import AdminTransactions from "@/pages/admin/transactions";
-import AdminVouchers from "@/pages/admin/vouchers";
-import AdminWithdrawals from "@/pages/admin/withdrawals";
-import AdminSettings from "@/pages/admin/settings";
-import AdminSlides from "@/pages/admin/slides";
-import AdminFixtureUpdate from "@/pages/admin/fixture-update";
-import AdminBranches from "@/pages/admin/BranchesPage";
-import ApiMonitorPage from "@/pages/admin/ApiMonitorPage";
-import AdminWinBonus from "@/pages/admin/win-bonus";
-import AdminUpMarkets from "@/pages/admin/up-markets";
-import AdminReferral from "@/pages/admin/referral";
-import AdminCashOut from "@/pages/admin/cash-out";
-import BranchPerformancePage from "@/pages/admin/BranchPerformancePage";
-import ReferralPage from "@/pages/referral";
-
-// Lottery Pages
-import LotteryLobby from "@/pages/lottery/index";
-import LotteryGame from "@/pages/lottery/game";
-import LotteryTickets from "@/pages/lottery/tickets";
-import AdminLottery from "@/pages/admin/lottery";
-
-// Branch Admin Pages
-import BranchDashboard from "@/pages/branch/DashboardPage";
-import BranchAgents from "@/pages/branch/AgentsPage";
-import BranchBets from "@/pages/branch/BetsPage";
-import BranchCashUp from "@/pages/branch/CashUpPage";
-import BranchVouchers from "@/pages/branch/VouchersPage";
-import BranchReports from "@/pages/branch/ReportsPage";
-
-// Agent Pages
-import AgentDashboard from "@/pages/agent/DashboardPage";
-import AgentVouchers from "@/pages/agent/VouchersPage";
-import AgentReports from "@/pages/agent/ReportsPage";
-import AgentBets from "@/pages/agent/BetsPage";
-
-// Payout Pages
-import PayoutDashboard from "@/pages/payout/DashboardPage";
-import PayoutPage from "@/pages/payout/PayoutPage";
-
-// Payment Clerk Pages
-import ClerkDashboard from "@/pages/clerk/DashboardPage";
-import ClerkWithdrawals from "@/pages/clerk/WithdrawalsPage";
-
-// Legal Pages
-import PrivacyPolicy from "@/pages/privacy-policy";
-import TermsOfService from "@/pages/terms-of-service";
-import BettingRules from "@/pages/betting-rules";
-import ResponsibleGambling from "@/pages/responsible-gambling";
+// Pages are split into separate chunks so the initial bundle stays small.
+const Login = lazy(() => import("@/pages/login"));
+const Register = lazy(() => import("@/pages/register"));
+const ForgotPassword = lazy(() => import("@/pages/forgot-password"));
+const ResetPassword = lazy(() => import("@/pages/reset-password"));
+const ChangePassword = lazy(() => import("@/pages/change-password"));
+const Home = lazy(() => import("@/pages/home"));
+const SportsHub = lazy(() => import("@/pages/sports"));
+const FixtureDetail = lazy(() => import("@/pages/fixture-detail"));
+const History = lazy(() => import("@/pages/history"));
+const Results = lazy(() => import("@/pages/results"));
+const Wallet = lazy(() => import("@/pages/wallet"));
+const Profile = lazy(() => import("@/pages/profile"));
+const DepositStatusPage = lazy(() => import("@/pages/wallet/DepositStatusPage"));
+const LiveBetting = lazy(() => import("@/pages/LiveBetting"));
+const AdminDashboard = lazy(() => import("@/pages/admin/dashboard"));
+const AdminUsers = lazy(() => import("@/pages/admin/users"));
+const AdminFixtures = lazy(() => import("@/pages/admin/fixtures"));
+const AdminBets = lazy(() => import("@/pages/admin/bets"));
+const AdminTransactions = lazy(() => import("@/pages/admin/transactions"));
+const AdminVouchers = lazy(() => import("@/pages/admin/vouchers"));
+const AdminWithdrawals = lazy(() => import("@/pages/admin/withdrawals"));
+const AdminSettings = lazy(() => import("@/pages/admin/settings"));
+const AdminSlides = lazy(() => import("@/pages/admin/slides"));
+const AdminFixtureUpdate = lazy(() => import("@/pages/admin/fixture-update"));
+const AdminBranches = lazy(() => import("@/pages/admin/BranchesPage"));
+const ApiMonitorPage = lazy(() => import("@/pages/admin/ApiMonitorPage"));
+const AdminWinBonus = lazy(() => import("@/pages/admin/win-bonus"));
+const AdminUpMarkets = lazy(() => import("@/pages/admin/up-markets"));
+const AdminReferral = lazy(() => import("@/pages/admin/referral"));
+const AdminCashOut = lazy(() => import("@/pages/admin/cash-out"));
+const BranchPerformancePage = lazy(() => import("@/pages/admin/BranchPerformancePage"));
+const ReferralPage = lazy(() => import("@/pages/referral"));
+const LotteryLobby = lazy(() => import("@/pages/lottery/index"));
+const LotteryGame = lazy(() => import("@/pages/lottery/game"));
+const LotteryTickets = lazy(() => import("@/pages/lottery/tickets"));
+const AdminLottery = lazy(() => import("@/pages/admin/lottery"));
+const BranchDashboard = lazy(() => import("@/pages/branch/DashboardPage"));
+const BranchAgents = lazy(() => import("@/pages/branch/AgentsPage"));
+const BranchBets = lazy(() => import("@/pages/branch/BetsPage"));
+const BranchCashUp = lazy(() => import("@/pages/branch/CashUpPage"));
+const BranchVouchers = lazy(() => import("@/pages/branch/VouchersPage"));
+const BranchReports = lazy(() => import("@/pages/branch/ReportsPage"));
+const AgentDashboard = lazy(() => import("@/pages/agent/DashboardPage"));
+const AgentVouchers = lazy(() => import("@/pages/agent/VouchersPage"));
+const AgentReports = lazy(() => import("@/pages/agent/ReportsPage"));
+const AgentBets = lazy(() => import("@/pages/agent/BetsPage"));
+const PayoutDashboard = lazy(() => import("@/pages/payout/DashboardPage"));
+const PayoutPage = lazy(() => import("@/pages/payout/PayoutPage"));
+const ClerkDashboard = lazy(() => import("@/pages/clerk/DashboardPage"));
+const ClerkWithdrawals = lazy(() => import("@/pages/clerk/WithdrawalsPage"));
+const PrivacyPolicy = lazy(() => import("@/pages/privacy-policy"));
+const TermsOfService = lazy(() => import("@/pages/terms-of-service"));
+const BettingRules = lazy(() => import("@/pages/betting-rules"));
+const ResponsibleGambling = lazy(() => import("@/pages/responsible-gambling"));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -95,14 +79,18 @@ const queryClient = new QueryClient({
   },
 });
 
-function ProtectedRoute({ component: Component, allowedRoles, adminOnly = false, ...rest }: any) {
-  const { user, isLoading } = useAuth();
-
-  if (isLoading) return (
-    <div className="h-screen w-full flex items-center justify-center bg-background">
+function PageLoader() {
+  return (
+    <div className="min-h-40 w-full flex items-center justify-center">
       <div className="animate-spin h-8 w-8 border-4 border-primary border-t-transparent rounded-full" />
     </div>
   );
+}
+
+function ProtectedRoute({ component: Component, allowedRoles, adminOnly = false, ...rest }: any) {
+  const { user, isLoading } = useAuth();
+
+  if (isLoading) return <PageLoader />;
 
   if (!user) return <Login />;
 
@@ -146,106 +134,118 @@ function SportRedirect({ name }: { name: string }) {
     );
   }, [sportsData, isError, name, navigate]);
 
-  return (
-    <div className="h-screen w-full flex items-center justify-center bg-background">
-      <div className="animate-spin h-8 w-8 border-4 border-primary border-t-transparent rounded-full" />
-    </div>
-  );
+  return <PageLoader />;
 }
 
 function RootPage() {
   const { user, isLoading } = useAuth();
   const [, navigate] = useLocation();
   useEffect(() => {
-    if (!isLoading && user?.role === "payout") navigate("/payout");
-    if (!isLoading && user?.role === "manager") navigate("/admin");
-    if (!isLoading && user?.role === "payment_clerk") navigate("/clerk");
-  }, [user?.role, isLoading]);
-  if (user?.role === "payout" || user?.role === "manager" || user?.role === "payment_clerk") return null;
+    if (isLoading || !user) return;
+    const redirects: Record<string, string> = {
+      payout: "/payout",
+      manager: "/admin",
+      payment_clerk: "/clerk",
+      branch_admin: "/branch",
+      agent: "/agent",
+    };
+    const target = redirects[user.role];
+    if (target) navigate(target, { replace: true });
+  }, [user?.role, isLoading, navigate]);
+  const roleRedirect: Record<string, string> = {
+    payout: "/payout",
+    manager: "/admin",
+    payment_clerk: "/clerk",
+    branch_admin: "/branch",
+    agent: "/agent",
+  };
+  if (user && roleRedirect[user.role]) return null;
   return <Home />;
 }
 
 function Router() {
   return (
     <Shell>
-      <Switch>
-        <Route path="/" component={RootPage} />
-        <Route path="/login" component={Login} />
-        <Route path="/register" component={Register} />
-        <Route path="/forgot-password" component={ForgotPassword} />
-        <Route path="/reset-password" component={ResetPassword} />
-        <Route path="/change-password" component={() => <ProtectedRoute component={ChangePassword} />} />
-        <Route path="/live" component={LiveBetting} />
-        <Route path="/live-betting" component={LiveBetting} />
-        <Route path="/sports" component={SportsHub} />
-        <Route path="/sports/:sportId" component={SportsHub} />
-        <Route path="/basketball">{() => <SportRedirect name="Basketball" />}</Route>
-        <Route path="/tennis">{() => <SportRedirect name="Tennis" />}</Route>
-        <Route path="/cricket">{() => <SportRedirect name="Cricket" />}</Route>
-        <Route path="/fixtures/:id" component={FixtureDetail} />
-        <Route path="/results" component={Results} />
-        <Route path="/history" component={() => <ProtectedRoute component={History} />} />
-        <Route path="/wallet" component={() => <ProtectedRoute component={Wallet} allowedRoles={["user", "admin"]} />} />
-        <Route path="/wallet/deposit/:depositId" component={() => <ProtectedRoute component={DepositStatusPage} allowedRoles={["user", "admin"]} />} />
-        <Route path="/profile" component={() => <ProtectedRoute component={Profile} />} />
+      <Suspense fallback={<PageLoader />}>
+        <Switch>
+          <Route path="/" component={RootPage} />
+          <Route path="/login" component={Login} />
+          <Route path="/register" component={Register} />
+          <Route path="/forgot-password" component={ForgotPassword} />
+          <Route path="/reset-password" component={ResetPassword} />
+          <Route path="/change-password" component={() => <ProtectedRoute component={ChangePassword} />} />
+          <Route path="/live" component={LiveBetting} />
+          <Route path="/live-betting" component={LiveBetting} />
+          <Route path="/sports" component={SportsHub} />
+          <Route path="/sports/:sportId" component={SportsHub} />
+          <Route path="/basketball">{() => <SportRedirect name="Basketball" />}</Route>
+          <Route path="/tennis">{() => <SportRedirect name="Tennis" />}</Route>
+          <Route path="/cricket">{() => <SportRedirect name="Cricket" />}</Route>
+          <Route path="/fixtures/:id" component={FixtureDetail} />
+          <Route path="/results" component={Results} />
+          <Route path="/history" component={() => <ProtectedRoute component={History} />} />
+          <Route path="/wallet" component={() => <ProtectedRoute component={Wallet} allowedRoles={["user", "admin"]} />} />
+          <Route path="/wallet/deposit/:depositId" component={() => <ProtectedRoute component={DepositStatusPage} allowedRoles={["user", "admin"]} />} />
+          <Route path="/profile" component={() => <ProtectedRoute component={Profile} />} />
 
-        {/* Admin + Manager Routes */}
-        <Route path="/admin" component={() => <ProtectedRoute component={AdminDashboard} allowedRoles={["admin", "manager"]} />} />
-        <Route path="/admin/users" component={() => <ProtectedRoute component={AdminUsers} allowedRoles={["admin", "manager"]} />} />
-        <Route path="/admin/fixtures" component={() => <ProtectedRoute component={AdminFixtures} allowedRoles={["admin", "manager"]} />} />
-        <Route path="/admin/bets" component={() => <ProtectedRoute component={AdminBets} allowedRoles={["admin", "manager"]} />} />
-        <Route path="/admin/transactions" component={() => <ProtectedRoute component={AdminTransactions} allowedRoles={["admin", "manager"]} />} />
-        <Route path="/admin/vouchers" component={() => <ProtectedRoute component={AdminVouchers} allowedRoles={["admin", "manager"]} />} />
-        <Route path="/admin/withdrawals" component={() => <ProtectedRoute component={AdminWithdrawals} allowedRoles={["admin", "manager"]} />} />
-        <Route path="/admin/fixture-update" component={() => <ProtectedRoute component={AdminFixtureUpdate} allowedRoles={["admin", "manager"]} />} />
-        <Route path="/admin/branches" component={() => <ProtectedRoute component={AdminBranches} allowedRoles={["admin", "manager"]} />} />
-        {/* Super Admin Only Routes */}
-        <Route path="/admin/settings" component={() => <ProtectedRoute component={AdminSettings} adminOnly />} />
-        <Route path="/admin/slides" component={() => <ProtectedRoute component={AdminSlides} adminOnly />} />
-        <Route path="/admin/api-monitor" component={() => <ProtectedRoute component={ApiMonitorPage} adminOnly />} />
-        <Route path="/admin/win-bonus" component={() => <ProtectedRoute component={AdminWinBonus} adminOnly />} />
-        <Route path="/admin/up-markets" component={() => <ProtectedRoute component={AdminUpMarkets} adminOnly />} />
-        <Route path="/admin/referral" component={() => <ProtectedRoute component={AdminReferral} adminOnly />} />
-        <Route path="/admin/cash-out" component={() => <ProtectedRoute component={AdminCashOut} adminOnly />} />
-        <Route path="/admin/branch-performance" component={() => <ProtectedRoute component={BranchPerformancePage} allowedRoles={["admin", "manager"]} />} />
-        <Route path="/referral" component={() => <ProtectedRoute component={ReferralPage} allowedRoles={["user", "admin"]} />} />
+          {/* Admin + Manager Routes */}
+          <Route path="/admin" component={() => <ProtectedRoute component={AdminDashboard} allowedRoles={["admin", "manager"]} />} />
+          <Route path="/admin/users" component={() => <ProtectedRoute component={AdminUsers} allowedRoles={["admin", "manager"]} />} />
+          <Route path="/admin/fixtures" component={() => <ProtectedRoute component={AdminFixtures} allowedRoles={["admin", "manager"]} />} />
+          <Route path="/admin/bets" component={() => <ProtectedRoute component={AdminBets} allowedRoles={["admin", "manager"]} />} />
+          <Route path="/admin/transactions" component={() => <ProtectedRoute component={AdminTransactions} allowedRoles={["admin", "manager"]} />} />
+          <Route path="/admin/vouchers" component={() => <ProtectedRoute component={AdminVouchers} allowedRoles={["admin", "manager"]} />} />
+          <Route path="/admin/withdrawals" component={() => <ProtectedRoute component={AdminWithdrawals} allowedRoles={["admin", "manager"]} />} />
+          <Route path="/admin/fixture-update" component={() => <ProtectedRoute component={AdminFixtureUpdate} allowedRoles={["admin", "manager"]} />} />
+          <Route path="/admin/branches" component={() => <ProtectedRoute component={AdminBranches} allowedRoles={["admin", "manager"]} />} />
+          {/* Super Admin Only Routes */}
+          <Route path="/admin/settings" component={() => <ProtectedRoute component={AdminSettings} adminOnly />} />
+          <Route path="/admin/slides" component={() => <ProtectedRoute component={AdminSlides} adminOnly />} />
+          <Route path="/admin/api-monitor" component={() => <ProtectedRoute component={ApiMonitorPage} adminOnly />} />
+          <Route path="/admin/win-bonus" component={() => <ProtectedRoute component={AdminWinBonus} adminOnly />} />
+          <Route path="/admin/up-markets" component={() => <ProtectedRoute component={AdminUpMarkets} adminOnly />} />
+          <Route path="/admin/referral" component={() => <ProtectedRoute component={AdminReferral} adminOnly />} />
+          <Route path="/admin/cash-out" component={() => <ProtectedRoute component={AdminCashOut} adminOnly />} />
+          <Route path="/admin/branch-performance" component={() => <ProtectedRoute component={BranchPerformancePage} allowedRoles={["admin", "manager"]} />} />
+          <Route path="/referral" component={() => <ProtectedRoute component={ReferralPage} allowedRoles={["user", "admin"]} />} />
 
-        {/* Lottery Routes */}
-        <Route path="/lottery/tickets" component={() => <ProtectedRoute component={LotteryTickets} allowedRoles={["user", "admin"]} />} />
-        <Route path="/lottery/:gameId" component={LotteryGame} />
-        <Route path="/lottery" component={LotteryLobby} />
-        <Route path="/admin/lottery" component={() => <ProtectedRoute component={AdminLottery} adminOnly />} />
+          {/* Lottery Routes */}
+          <Route path="/lottery/tickets" component={() => <ProtectedRoute component={LotteryTickets} allowedRoles={["user", "admin"]} />} />
+          <Route path="/lottery/:gameId" component={LotteryGame} />
+          <Route path="/lottery" component={LotteryLobby} />
+          <Route path="/admin/lottery" component={() => <ProtectedRoute component={AdminLottery} adminOnly />} />
 
-        {/* Branch Admin Routes */}
-        <Route path="/branch" component={() => <ProtectedRoute component={BranchDashboard} allowedRoles={["branch_admin"]} />} />
-        <Route path="/branch/agents" component={() => <ProtectedRoute component={BranchAgents} allowedRoles={["branch_admin"]} />} />
-        <Route path="/branch/bets"   component={() => <ProtectedRoute component={BranchBets}   allowedRoles={["branch_admin"]} />} />
-        <Route path="/branch/cashup" component={() => <ProtectedRoute component={BranchCashUp} allowedRoles={["branch_admin"]} />} />
-        <Route path="/branch/vouchers" component={() => <ProtectedRoute component={BranchVouchers} allowedRoles={["branch_admin"]} />} />
-        <Route path="/branch/reports" component={() => <ProtectedRoute component={BranchReports} allowedRoles={["branch_admin"]} />} />
+          {/* Branch Admin Routes */}
+          <Route path="/branch" component={() => <ProtectedRoute component={BranchDashboard} allowedRoles={["branch_admin"]} />} />
+          <Route path="/branch/agents" component={() => <ProtectedRoute component={BranchAgents} allowedRoles={["branch_admin"]} />} />
+          <Route path="/branch/bets"   component={() => <ProtectedRoute component={BranchBets}   allowedRoles={["branch_admin"]} />} />
+          <Route path="/branch/cashup" component={() => <ProtectedRoute component={BranchCashUp} allowedRoles={["branch_admin"]} />} />
+          <Route path="/branch/vouchers" component={() => <ProtectedRoute component={BranchVouchers} allowedRoles={["branch_admin"]} />} />
+          <Route path="/branch/reports" component={() => <ProtectedRoute component={BranchReports} allowedRoles={["branch_admin"]} />} />
 
-        {/* Agent Routes */}
-        <Route path="/agent" component={() => <ProtectedRoute component={AgentDashboard} allowedRoles={["agent"]} />} />
-        <Route path="/agent/bets" component={() => <ProtectedRoute component={AgentBets} allowedRoles={["agent"]} />} />
-        <Route path="/agent/vouchers" component={() => <ProtectedRoute component={AgentVouchers} allowedRoles={["agent"]} />} />
-        <Route path="/agent/reports" component={() => <ProtectedRoute component={AgentReports} allowedRoles={["agent"]} />} />
+          {/* Agent Routes */}
+          <Route path="/agent" component={() => <ProtectedRoute component={AgentDashboard} allowedRoles={["agent"]} />} />
+          <Route path="/agent/bets" component={() => <ProtectedRoute component={AgentBets} allowedRoles={["agent"]} />} />
+          <Route path="/agent/vouchers" component={() => <ProtectedRoute component={AgentVouchers} allowedRoles={["agent"]} />} />
+          <Route path="/agent/reports" component={() => <ProtectedRoute component={AgentReports} allowedRoles={["agent"]} />} />
 
-        {/* Payout Routes */}
-        <Route path="/payout" component={() => <ProtectedRoute component={PayoutDashboard} allowedRoles={["payout"]} />} />
-        <Route path="/payout/desk" component={() => <ProtectedRoute component={PayoutPage} allowedRoles={["payout", "admin"]} />} />
+          {/* Payout Routes */}
+          <Route path="/payout" component={() => <ProtectedRoute component={PayoutDashboard} allowedRoles={["payout"]} />} />
+          <Route path="/payout/desk" component={() => <ProtectedRoute component={PayoutPage} allowedRoles={["payout", "admin"]} />} />
 
-        {/* Payment Clerk Routes */}
-        <Route path="/clerk" component={() => <ProtectedRoute component={ClerkDashboard} allowedRoles={["payment_clerk", "admin"]} />} />
-        <Route path="/clerk/withdrawals" component={() => <ProtectedRoute component={ClerkWithdrawals} allowedRoles={["payment_clerk", "admin"]} />} />
+          {/* Payment Clerk Routes */}
+          <Route path="/clerk" component={() => <ProtectedRoute component={ClerkDashboard} allowedRoles={["payment_clerk", "admin"]} />} />
+          <Route path="/clerk/withdrawals" component={() => <ProtectedRoute component={ClerkWithdrawals} allowedRoles={["payment_clerk", "admin"]} />} />
 
-        {/* Legal Pages */}
-        <Route path="/privacy" component={PrivacyPolicy} />
-        <Route path="/terms" component={TermsOfService} />
-        <Route path="/betting-rules" component={BettingRules} />
-        <Route path="/responsible-gambling" component={ResponsibleGambling} />
+          {/* Legal Pages */}
+          <Route path="/privacy" component={PrivacyPolicy} />
+          <Route path="/terms" component={TermsOfService} />
+          <Route path="/betting-rules" component={BettingRules} />
+          <Route path="/responsible-gambling" component={ResponsibleGambling} />
 
-        <Route component={NotFound} />
-      </Switch>
+          <Route component={NotFound} />
+        </Switch>
+      </Suspense>
     </Shell>
   );
 }

@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useEffect } from "react";
 import { fmtUTCDateTimeShort } from "@/lib/formatUTC";
 import { Link } from "wouter";
 import { useBetSlip } from "@/contexts/BetSlipContext";
@@ -45,17 +45,54 @@ export function BetSlipBody({ onClose, onToggle }: BetSlipBodyProps) {
   const [liveData, setLiveData] = useState<Map<number, FixtureLiveData>>(new Map());
   const [winBonusMinimized, setWinBonusMinimized] = useState(false);
 
-  const prevLen = useRef(selections.length);
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
   // Keep stake input in sync when selections are cleared
-  if (prevLen.current > 0 && selections.length === 0 && stakeInput !== "") {
-    setStakeInput("");
-  }
-  prevLen.current = selections.length;
+  useEffect(() => {
+    if (selections.length === 0) setStakeInput("");
+  }, [selections.length]);
 
-  // Poll fixture status every 15s for live scores
+  // Poll fixture status every 15s for live scores / finished state so LIVE and FT
+  // styling (and the "events already started" guard) stay accurate.
   const fixtureIdsKey = [...new Set(selections.map((s) => s.fixtureId))].sort().join(",");
+
+  useEffect(() => {
+    if (!fixtureIdsKey) {
+      setLiveData(new Map());
+      return;
+    }
+    const ids = fixtureIdsKey.split(",").map(Number).filter(Boolean);
+    let cancelled = false;
+
+    async function poll() {
+      try {
+        const results = await Promise.all(
+          ids.map(async (id) => {
+            const res = await fetch(`/api/fixtures/${id}`);
+            if (!res.ok) return null;
+            return res.json();
+          }),
+        );
+        if (cancelled) return;
+        const next = new Map<number, FixtureLiveData>();
+        for (const f of results) {
+          if (f?.id != null) {
+            next.set(f.id, {
+              status: f.status,
+              scoreHome: f.scoreHome ?? null,
+              scoreAway: f.scoreAway ?? null,
+            });
+          }
+        }
+        setLiveData(next);
+      } catch (err) {
+        // Non-fatal: the websocket context remains the primary live-data source.
+        console.warn("Bet slip fixture poll failed", err);
+      }
+    }
+
+    poll();
+    const interval = setInterval(poll, 15_000);
+    return () => { cancelled = true; clearInterval(interval); };
+  }, [fixtureIdsKey]);
 
   // Derived Win Bonus UI values
   const config = winBonusConfig;
@@ -112,7 +149,8 @@ export function BetSlipBody({ onClose, onToggle }: BetSlipBodyProps) {
           <button
             onClick={onToggle}
             className="text-muted-foreground hover:text-foreground transition-colors p-1 rounded-md hover:bg-accent mr-2"
-            title="Collapse bet slip"
+            title={t("betslip.collapse")}
+            aria-label={t("betslip.collapse")}
           >
             <PanelRightClose className="w-5 h-5" />
           </button>
@@ -126,12 +164,13 @@ export function BetSlipBody({ onClose, onToggle }: BetSlipBodyProps) {
             onClick={() => setShowLoadInput((v) => !v)}
             className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors px-2 py-1 rounded hover:bg-accent"
             title={t("betslip.load_booked")}
+            aria-label={t("betslip.load_booked")}
           >
             <Upload className="w-3.5 h-3.5" />
             <span className="hidden lg:inline">{t("betslip.load")}</span>
           </button>
           {onClose && (
-            <button onClick={onClose} className="text-muted-foreground hover:text-foreground transition-colors p-1">
+            <button onClick={onClose} aria-label={t("common.close")} title={t("common.close")} className="text-muted-foreground hover:text-foreground transition-colors p-1">
               <X className="w-5 h-5" />
             </button>
           )}
@@ -236,6 +275,8 @@ export function BetSlipBody({ onClose, onToggle }: BetSlipBodyProps) {
                 >
                   <button
                     onClick={() => removeSelection(sel.oddsId)}
+                    aria-label={`${t("common.remove")} ${sel.selection}`}
+                    title={`${t("common.remove")} ${sel.selection}`}
                     className="absolute top-2 right-2 text-muted-foreground hover:text-destructive transition-colors"
                   >
                     <X className="w-4 h-4" />
@@ -274,7 +315,7 @@ export function BetSlipBody({ onClose, onToggle }: BetSlipBodyProps) {
                     )}
                   </div>
                   {(sel.competitionName || sel.startTime) && (
-                    <p className="text-[11px] text-muted-foreground/70 mt-0.5 mb-1 leading-tight">
+                    <p className="text-[11px] text-muted-foreground mt-0.5 mb-1 leading-tight">
                       {[
                         sel.competitionName,
                         sel.startTime ? fmtUTCDateTimeShort(sel.startTime) : null,

@@ -1,3 +1,4 @@
+import { randomInt } from "crypto";
 import { db, settingsTable, usersTable, walletsTable, transactionsTable, referralRewardsTable } from "@workspace/db";
 import { eq, and, count, sql } from "drizzle-orm";
 
@@ -51,7 +52,7 @@ export function makeReferralCode(): string {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   let code = "";
   for (let i = 0; i < 8; i++) {
-    code += chars[Math.floor(Math.random() * chars.length)];
+    code += chars[randomInt(chars.length)];
   }
   return code;
 }

@@ -139,7 +139,7 @@ export default function AdminSettings() {
       if (!res.ok) throw new Error(data.error);
       return data;
     },
-    refetchInterval: 3000,
+    refetchInterval: 60_000,
   });
 
   const { data: jwtStatus } = useQuery<{ isSet: boolean }>({
@@ -389,7 +389,7 @@ export default function AdminSettings() {
   const isSyncing = syncMutation.isPending || settings?.syncStatus === "syncing";
 
   const SPORTS = [
-    { key: "football",   label: "Football",   icon: "⚽" },
+    { key: "football",   label: "Football",   icon: "âš½" },
     { key: "basketball", label: "Basketball", icon: "🏀" },
     { key: "tennis",     label: "Tennis",     icon: "🎾" },
     { key: "cricket",    label: "Cricket",    icon: "🏏" },
@@ -472,7 +472,7 @@ export default function AdminSettings() {
                 onClick={async () => {
                   setIsFetchingRate(true);
                   try {
-                    const res = await fetch("/api/pawapay/exchange-rate");
+                    const res = await fetch("/api/kelpay/exchange-rate");
                     if (!res.ok) throw new Error("Failed to fetch rate");
                     const data = await res.json();
                     setExchangeRate(String(Math.round(data.rate)));
@@ -1144,26 +1144,24 @@ export default function AdminSettings() {
         </CardContent>
       </Card>
 
-      {/* ── PawaPay Settings ──────────────────────────────────────────────────── */}
-      <PawapaySettingsCard token={token} />
+      {/* ── Kelpay Settings ───────────────────────────────────────────────────── */}
+      <KelpaySettingsCard token={token} />
 
     </div>
   );
 }
 
-// ── PawaPay Settings Card ─────────────────────────────────────────────────────
+// ── Kelpay Settings Card ─────────────────────────────────────────────────────
 
-function PawapaySettingsCard({ token }: { token: string | null }) {
+function KelpaySettingsCard({ token }: { token: string | null }) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
-  const [ppToken, setPpToken] = useState("");
-  const [ppProdToken, setPpProdToken] = useState("");
+  const [merchantCode, setMerchantCode] = useState("");
+  const [apiToken, setApiToken] = useState("");
+  const [baseUrl, setBaseUrl] = useState("");
   const [showToken, setShowToken] = useState(false);
-  const [showProdToken, setShowProdToken] = useState(false);
   const [enabled, setEnabled] = useState(true);
-  const [isSandbox, setIsSandbox] = useState(true);
-  const [showProdWarning, setShowProdWarning] = useState(false);
   const [depositsEnabled, setDepositsEnabled] = useState(true);
   const [withdrawalsEnabled, setWithdrawalsEnabled] = useState(true);
   const [minDeposit, setMinDeposit] = useState("1");
@@ -1171,28 +1169,20 @@ function PawapaySettingsCard({ token }: { token: string | null }) {
   const [minWithdrawal, setMinWithdrawal] = useState("1");
   const [maxWithdrawal, setMaxWithdrawal] = useState("10000");
   const [loaded, setLoaded] = useState(false);
-  const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
 
-  // ── Sandbox test state ───────────────────────────────────────────────────────
-  const [testOperator, setTestOperator] = useState("VODACOM_MPESA_COD");
   const [testPhone, setTestPhone] = useState("");
-  const [testAmount, setTestAmount] = useState("5");
+  const [testAmount, setTestAmount] = useState("1");
   const [testCurrency, setTestCurrency] = useState("USD");
-  const [testResult, setTestResult] = useState<any>(null);
-  const [finalStatus, setFinalStatus] = useState<any>(null);
-  const [pollCountdown, setPollCountdown] = useState<number | null>(null);
+  const [checkId, setCheckId] = useState("");
+  const [result, setResult] = useState<any>(null);
 
-  const copyUrl = (url: string, label: string) => {
-    navigator.clipboard.writeText(url).then(() => {
-      setCopiedUrl(label);
-      setTimeout(() => setCopiedUrl(null), 2000);
-    });
-  };
+  const authHeaders = { Authorization: `Bearer ${token}` };
 
-  const { data: ppSettings, isLoading } = useQuery<any>({
-    queryKey: ["/api/admin/pawapay/settings"],
+  const { data: kpSettings, isLoading } = useQuery<any>({
+    queryKey: ["/api/admin/kelpay/settings"],
     queryFn: async () => {
-      const res = await fetch("/api/admin/pawapay/settings", { headers: { Authorization: `Bearer ${token}` } });
+      const res = await fetch("/api/admin/kelpay/settings", { headers: authHeaders });
       const d = await res.json();
       if (!res.ok) throw new Error(d.error);
       return d;
@@ -1200,24 +1190,26 @@ function PawapaySettingsCard({ token }: { token: string | null }) {
   });
 
   useEffect(() => {
-    if (ppSettings && !loaded) {
-      setEnabled(ppSettings.enabled ?? true);
-      setIsSandbox(ppSettings.isSandbox ?? true);
-      setDepositsEnabled(ppSettings.depositsEnabled ?? true);
-      setWithdrawalsEnabled(ppSettings.withdrawalsEnabled ?? true);
-      setMinDeposit(ppSettings.minDeposit ?? "1");
-      setMaxDeposit(ppSettings.maxDeposit ?? "10000");
-      setMinWithdrawal(ppSettings.minWithdrawal ?? "1");
-      setMaxWithdrawal(ppSettings.maxWithdrawal ?? "10000");
+    if (kpSettings && !loaded) {
+      setMerchantCode(kpSettings.merchantCode ?? "");
+      setBaseUrl(kpSettings.baseUrl ?? "");
+      setEnabled(kpSettings.enabled ?? true);
+      setDepositsEnabled(kpSettings.depositsEnabled ?? true);
+      setWithdrawalsEnabled(kpSettings.withdrawalsEnabled ?? true);
+      setMinDeposit(kpSettings.minDeposit ?? "1");
+      setMaxDeposit(kpSettings.maxDeposit ?? "10000");
+      setMinWithdrawal(kpSettings.minWithdrawal ?? "1");
+      setMaxWithdrawal(kpSettings.maxWithdrawal ?? "10000");
       setLoaded(true);
     }
-  }, [ppSettings, loaded]);
+  }, [kpSettings, loaded]);
 
   const saveMutation = useMutation({
     mutationFn: async () => {
       const body: any = {
+        merchantCode,
+        baseUrl,
         enabled,
-        isSandbox,
         depositsEnabled,
         withdrawalsEnabled,
         minDeposit,
@@ -1225,11 +1217,10 @@ function PawapaySettingsCard({ token }: { token: string | null }) {
         minWithdrawal,
         maxWithdrawal,
       };
-      if (ppToken.trim()) body.apiToken = ppToken.trim();
-      if (ppProdToken.trim()) body.prodApiToken = ppProdToken.trim();
-      const res = await fetch("/api/admin/pawapay/settings", {
+      if (apiToken.trim()) body.apiToken = apiToken.trim();
+      const res = await fetch("/api/admin/kelpay/settings", {
         method: "PUT",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        headers: { "Content-Type": "application/json", ...authHeaders },
         body: JSON.stringify(body),
       });
       const d = await res.json();
@@ -1237,88 +1228,69 @@ function PawapaySettingsCard({ token }: { token: string | null }) {
       return d;
     },
     onSuccess: () => {
-      toast({ title: "PawaPay settings saved", variant: "success" });
-      setPpToken("");
+      toast({ title: "Kelpay settings saved", variant: "success" });
+      setApiToken("");
       setLoaded(false);
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/pawapay/settings"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/kelpay/settings"] });
     },
     onError: (e: any) => toast({ title: "Save failed", description: e.message, variant: "destructive" }),
   });
 
-  const testMutation = useMutation({
-    mutationFn: async () => {
-      const res = await fetch("/api/admin/pawapay/test", {
+  const runTest = useMutation({
+    mutationFn: async (kind: "deposit" | "payout") => {
+      const res = await fetch(`/api/admin/kelpay/test${kind === "payout" ? "-payout" : ""}`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ phone: testPhone, operator: testOperator, amount: testAmount, currency: testCurrency }),
+        headers: { "Content-Type": "application/json", ...authHeaders },
+        body: JSON.stringify({ phone: testPhone, amount: testAmount, currency: testCurrency }),
       });
       const d = await res.json();
       if (!res.ok) throw new Error(d.error);
       return d;
     },
     onSuccess: (d) => {
-      setTestResult(d);
-      setFinalStatus(null);
-      if (d.pawapayStatus === "ACCEPTED") {
-        setPollCountdown(5);
-      }
+      setResult(d);
+      if (d.response?.transactionid) setCheckId(d.response.transactionid);
       toast({
-        title: d.ok ? "Test deposit sent — checking final status…" : "Test deposit rejected",
-        description: `Initial status: ${d.pawapayStatus ?? "—"} | HTTP ${d.httpStatus}`,
+        title: d.ok ? "Kelpay request accepted" : "Kelpay request rejected",
+        description: `HTTP ${d.httpStatus}`,
         variant: d.ok ? "default" : "destructive",
       });
     },
     onError: (e: any) => {
-      setTestResult({ error: e.message });
-      setFinalStatus(null);
-      setPollCountdown(null);
+      setResult({ error: e.message });
       toast({ title: "Test failed", description: e.message, variant: "destructive" });
     },
   });
 
-  const pollStatusMutation = useMutation({
-    mutationFn: async (depositId: string) => {
-      const res = await fetch(`/api/admin/pawapay/test/${depositId}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+  const checkMutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch(`/api/admin/kelpay/check/${encodeURIComponent(checkId)}`, { headers: authHeaders });
       const d = await res.json();
       if (!res.ok) throw new Error(d.error);
       return d;
     },
     onSuccess: (d) => {
-      setFinalStatus(d);
-      setPollCountdown(null);
+      setResult(d);
+      toast({ title: "Status checked", description: String(d.response?.transactionstatus ?? d.response?.description ?? ""), variant: "default" });
     },
-    onError: () => setPollCountdown(null),
+    onError: (e: any) => toast({ title: "Check failed", description: e.message, variant: "destructive" }),
   });
 
-  useEffect(() => {
-    if (pollCountdown === null) return;
-    if (pollCountdown === 0) {
-      if (testResult?.depositId) pollStatusMutation.mutate(testResult.depositId);
-      return;
-    }
-    const t = setTimeout(() => setPollCountdown((c) => (c !== null ? c - 1 : null)), 1000);
-    return () => clearTimeout(t);
-  }, [pollCountdown, testResult?.depositId]);
-
+  // The backend includes the callback token; never rebuild it from app_url here.
+  const callbackUrl = kpSettings?.callbackUrl || `${window.location.origin}/api/kelpay/callback`;
 
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center justify-between text-base">
-          <span className="flex items-center gap-2">
-            <Smartphone className="w-4 h-4" /> PawaPay Mobile Money
-          </span>
-          {ppSettings && (
+          <span className="flex items-center gap-2"><Smartphone className="w-4 h-4" /> Kelpay Mobile Money</span>
+          {kpSettings && (
             <span className={`text-xs px-2 py-1 rounded-full border font-semibold ${
-              !ppSettings.enabled
-                ? "bg-destructive/10 text-destructive border-destructive/30"
-                : ppSettings.isSandbox
-                  ? "bg-amber-500/15 text-amber-500 border-amber-500/30"
-                  : "bg-primary/15 text-primary border-primary/30"
+              kpSettings.enabled
+                ? "bg-primary/15 text-primary border-primary/30"
+                : "bg-destructive/10 text-destructive border-destructive/30"
             }`}>
-              {!ppSettings.enabled ? "DISABLED" : ppSettings.isSandbox ? "SANDBOX" : "LIVE"}
+              {kpSettings.enabled ? "LIVE" : "DISABLED"}
             </span>
           )}
         </CardTitle>
@@ -1328,258 +1300,126 @@ function PawapaySettingsCard({ token }: { token: string | null }) {
           <div className="h-8 bg-accent/50 rounded animate-pulse" />
         ) : (
           <>
-            {/* ── Master Enable Toggle ──────────────────────────────────── */}
             <div className={`flex items-center justify-between p-4 rounded-lg border-2 transition-colors ${
               enabled ? "border-primary/30 bg-primary/5" : "border-destructive/30 bg-destructive/5"
             }`}>
               <div>
-                <p className="text-sm font-bold">{enabled ? "PawaPay is Enabled" : "PawaPay is Disabled"}</p>
+                <p className="text-sm font-bold">{enabled ? "Kelpay is Enabled" : "Kelpay is Disabled"}</p>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  {enabled
-                    ? "Users can deposit and withdraw via mobile money"
-                    : "All mobile money payments are blocked for all users"}
+                  {enabled ? "Users can deposit and withdraw via mobile money" : "All mobile money payments are blocked"}
                 </p>
               </div>
               <Switch checked={enabled} onCheckedChange={setEnabled} />
             </div>
 
-            {/* ── Step 1: Callback URLs ─────────────────────────────────── */}
-            <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-4 space-y-3">
-              <div className="flex items-start gap-2">
-                <span className="mt-0.5 flex-shrink-0 w-5 h-5 rounded-full bg-amber-500 text-white text-xs font-bold flex items-center justify-center">1</span>
-                <div>
-                  <p className="text-sm font-semibold text-amber-400">Configure Callback URLs in PawaPay first</p>
-                  <p className="text-xs text-muted-foreground mt-0.5">Enter these URLs in <strong>PawaPay Dashboard → Developer → Callback URLs</strong> before generating your API token.</p>
-                </div>
+            <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-4 space-y-2">
+              <p className="text-sm font-semibold text-amber-400">Configure the callback URL in Kelpay</p>
+              <p className="text-xs text-muted-foreground">
+                Add this URL as the transaction callback in your KECcel merchant account. Kelpay will POST the final result here and expects a plain <code>OK</code> response.
+              </p>
+              <div className="flex items-center gap-2">
+                <code className="flex-1 text-xs bg-accent/50 border border-border rounded px-2 py-1.5 font-mono truncate">{callbackUrl}</code>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7 flex-shrink-0"
+                  title="Copy callback URL"
+                  onClick={() => {
+                    navigator.clipboard.writeText(callbackUrl).then(() => {
+                      setCopied(true);
+                      setTimeout(() => setCopied(false), 2000);
+                    });
+                  }}
+                >
+                  {copied ? <CheckCircle2 className="w-3.5 h-3.5 text-primary" /> : <Copy className="w-3.5 h-3.5" />}
+                </Button>
               </div>
-              {(["Deposits", "Payouts", "Refunds"] as const).map((label) => {
-                const url = `${ppSettings?.appUrl || window.location.origin}/api/pawapay/webhook`;
-                return (
-                  <div key={label} className="flex items-center gap-2">
-                    <span className="w-20 text-xs text-muted-foreground flex-shrink-0">{label}</span>
-                    <code className="flex-1 text-xs bg-accent/50 border border-border rounded px-2 py-1.5 font-mono truncate">{url}</code>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="flex-shrink-0 h-7 w-7"
-                      onClick={() => copyUrl(url, label)}
-                      title={`Copy ${label} URL`}
-                    >
-                      {copiedUrl === label
-                        ? <CheckCircle2 className="w-3.5 h-3.5 text-primary" />
-                        : <Copy className="w-3.5 h-3.5" />}
-                    </Button>
-                  </div>
-                );
-              })}
-              {!ppSettings?.appUrl && (
-                <p className="text-xs text-amber-400/80">
-                  Set your <strong>App URL</strong> in the Email/SMTP settings above so the full URL appears here.
-                </p>
+              {!kpSettings?.appUrl && (
+                <p className="text-xs text-amber-400/80">Set your App URL in Email/SMTP settings above so the full URL appears here.</p>
               )}
             </div>
 
-            {/* ── Step 2: API Token ─────────────────────────────────────── */}
-            <div className="flex items-center justify-between p-3 rounded-lg bg-accent/30 border border-border">
-              <div>
-                <p className="text-xs text-muted-foreground uppercase tracking-wider mb-1">API Token</p>
-                <p className="text-sm font-medium">
-                  {ppSettings?.hasToken
-                    ? <span className="text-primary font-semibold flex items-center gap-1.5"><CheckCircle2 className="w-4 h-4" /> Configured</span>
-                    : <span className="text-muted-foreground">Not set</span>}
-                </p>
-              </div>
-            </div>
-
-            {/* ── Environment Toggle ──────────────────────────────────── */}
-            <div className="rounded-lg border border-border overflow-hidden">
-              <div className="flex">
-                <button
-                  type="button"
-                  onClick={() => { setIsSandbox(true); setShowProdWarning(false); }}
-                  className={`flex-1 flex flex-col items-center gap-1 py-3 text-xs font-semibold transition-colors ${isSandbox ? "bg-amber-500/15 text-amber-400 border-b-2 border-amber-400" : "text-muted-foreground hover:bg-accent/40"}`}
-                >
-                  <FlaskConical className="w-4 h-4" />
-                  SANDBOX
-                  <span className="text-[10px] font-normal opacity-70">No real money</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { if (isSandbox) setShowProdWarning(true); }}
-                  className={`flex-1 flex flex-col items-center gap-1 py-3 text-xs font-semibold transition-colors ${!isSandbox ? "bg-green-500/15 text-green-400 border-b-2 border-green-400" : "text-muted-foreground hover:bg-accent/40"}`}
-                >
-                  <Zap className="w-4 h-4" />
-                  PRODUCTION
-                  <span className="text-[10px] font-normal opacity-70">Real money — live</span>
-                </button>
-              </div>
-              {showProdWarning && isSandbox && (
-                <div className="p-3 bg-red-500/10 border-t border-red-500/30 space-y-2">
-                  <p className="text-xs text-red-400 font-semibold">⚠ Switch to Production?</p>
-                  <p className="text-xs text-muted-foreground">This will route all deposits and withdrawals through the <strong>live PawaPay API</strong> using real mobile money. Make sure you have entered your production API token below.</p>
-                  <div className="flex gap-2">
-                    <Button size="sm" variant="destructive" className="text-xs h-7" onClick={() => { setIsSandbox(false); setShowProdWarning(false); }}>Yes, go LIVE</Button>
-                    <Button size="sm" variant="ghost" className="text-xs h-7" onClick={() => setShowProdWarning(false)}>Cancel</Button>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* ── Sandbox API Token ───────────────────────────────────── */}
-            <div className="space-y-2">
-              <Label className="text-xs text-muted-foreground uppercase tracking-wider">
-                Sandbox API Token {ppSettings?.hasToken ? <span className="text-green-400 ml-1">✓ set</span> : <span className="text-amber-400 ml-1">not set</span>}
-              </Label>
-              <p className="text-[10px] text-muted-foreground">Get this from <a href="https://dashboard.sandbox.pawapay.cloud/#/login" target="_blank" rel="noopener noreferrer" className="underline text-primary">dashboard.sandbox.pawapay.cloud</a> → System Configuration → API Token</p>
-              <div className="flex gap-2">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label className="text-xs text-muted-foreground uppercase tracking-wider">Merchant Code</Label>
                 <Input
-                  type={showToken ? "text" : "password"}
-                  placeholder="Sandbox bearer token"
-                  value={ppToken}
-                  onChange={(e) => setPpToken(e.target.value)}
+                  placeholder="e.g. MYSHOP"
+                  value={merchantCode}
+                  onChange={(e) => setMerchantCode(e.target.value)}
                   className="font-mono"
                 />
-                <Button variant="ghost" size="icon" onClick={() => setShowToken((v) => !v)}>
-                  {showToken ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </Button>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs text-muted-foreground uppercase tracking-wider">API Token</Label>
+                <div className="flex gap-2">
+                  <Input
+                    type={showToken ? "text" : "password"}
+                    placeholder={kpSettings?.hasToken ? "•••••••• (saved)" : "Bearer token"}
+                    value={apiToken}
+                    onChange={(e) => setApiToken(e.target.value)}
+                    className="font-mono"
+                  />
+                  <Button variant="ghost" size="icon" onClick={() => setShowToken((v) => !v)}>
+                    {showToken ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </Button>
+                </div>
               </div>
             </div>
 
-            {/* ── Production API Token ─────────────────────────────────── */}
-            <div className="space-y-2">
-              <Label className="text-xs text-muted-foreground uppercase tracking-wider">
-                Production API Token {ppSettings?.hasProdToken ? <span className="text-green-400 ml-1">✓ set</span> : <span className="text-muted-foreground/50 ml-1">not set</span>}
-              </Label>
-              <p className="text-[10px] text-muted-foreground">Get this from <a href="https://dashboard.pawapay.cloud/#/login" target="_blank" rel="noopener noreferrer" className="underline text-primary">dashboard.pawapay.cloud</a> → System Configuration → API Token (requires completed onboarding)</p>
-              <div className="flex gap-2">
-                <Input
-                  type={showProdToken ? "text" : "password"}
-                  placeholder="Production bearer token"
-                  value={ppProdToken}
-                  onChange={(e) => setPpProdToken(e.target.value)}
-                  className={`font-mono ${!isSandbox ? "border-green-500/50" : ""}`}
-                />
-                <Button variant="ghost" size="icon" onClick={() => setShowProdToken((v) => !v)}>
-                  {showProdToken ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </Button>
-              </div>
+            <div className="space-y-1">
+              <Label className="text-xs text-muted-foreground uppercase tracking-wider">API Base URL (optional)</Label>
+              <Input
+                placeholder="https://pay.keccel.com/kelpay/v1"
+                value={baseUrl}
+                onChange={(e) => setBaseUrl(e.target.value)}
+                className="font-mono"
+              />
             </div>
 
             <div className="grid grid-cols-2 gap-4">
               <div className="flex items-center justify-between p-3 rounded-lg border border-border">
-                <div>
-                  <p className="text-xs font-semibold">Deposits</p>
-                  <p className="text-xs text-muted-foreground">Allow mobile deposits</p>
-                </div>
+                <div><p className="text-xs font-semibold">Deposits</p><p className="text-xs text-muted-foreground">Allow mobile deposits</p></div>
                 <Switch checked={depositsEnabled} onCheckedChange={setDepositsEnabled} />
               </div>
               <div className="flex items-center justify-between p-3 rounded-lg border border-border">
-                <div>
-                  <p className="text-xs font-semibold">Withdrawals</p>
-                  <p className="text-xs text-muted-foreground">Allow mobile payouts</p>
-                </div>
+                <div><p className="text-xs font-semibold">Withdrawals</p><p className="text-xs text-muted-foreground">Allow mobile payouts</p></div>
                 <Switch checked={withdrawalsEnabled} onCheckedChange={setWithdrawalsEnabled} />
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label className="text-xs text-muted-foreground">Min Deposit</Label>
-                <Input type="number" value={minDeposit} onChange={(e) => setMinDeposit(e.target.value)} />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs text-muted-foreground">Max Deposit</Label>
-                <Input type="number" value={maxDeposit} onChange={(e) => setMaxDeposit(e.target.value)} />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs text-muted-foreground">Min Withdrawal</Label>
-                <Input type="number" value={minWithdrawal} onChange={(e) => setMinWithdrawal(e.target.value)} />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs text-muted-foreground">Max Withdrawal</Label>
-                <Input type="number" value={maxWithdrawal} onChange={(e) => setMaxWithdrawal(e.target.value)} />
-              </div>
+              <div className="space-y-1"><Label className="text-xs text-muted-foreground">Min Deposit</Label><Input type="number" value={minDeposit} onChange={(e) => setMinDeposit(e.target.value)} /></div>
+              <div className="space-y-1"><Label className="text-xs text-muted-foreground">Max Deposit</Label><Input type="number" value={maxDeposit} onChange={(e) => setMaxDeposit(e.target.value)} /></div>
+              <div className="space-y-1"><Label className="text-xs text-muted-foreground">Min Withdrawal</Label><Input type="number" value={minWithdrawal} onChange={(e) => setMinWithdrawal(e.target.value)} /></div>
+              <div className="space-y-1"><Label className="text-xs text-muted-foreground">Max Withdrawal</Label><Input type="number" value={maxWithdrawal} onChange={(e) => setMaxWithdrawal(e.target.value)} /></div>
             </div>
 
             <Button onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending} className="w-full">
-              {saveMutation.isPending ? <><RefreshCw className="w-4 h-4 mr-2 animate-spin" /> Saving…</> : "Save PawaPay Settings"}
+              {saveMutation.isPending
+                ? <><RefreshCw className="w-4 h-4 mr-2 animate-spin" /> Saving…</>
+                : "Save Kelpay Settings"}
             </Button>
 
-            <p className="text-xs text-muted-foreground border-t pt-3">
-              Get your API token from <strong>PawaPay Dashboard → Developer → API Tokens</strong> after configuring the callback URLs above. Keep Sandbox Mode on until you're ready for production.
-            </p>
-
-            {/* ── Sandbox Test Panel (only in sandbox mode) ─────────────── */}
-            {isSandbox && (
-              <div className="border-t pt-4 space-y-4">
-                <div className="flex items-center gap-2">
-                  <FlaskConical className="w-4 h-4 text-amber-400" />
-                  <p className="text-sm font-semibold text-amber-400">Sandbox Test Panel</p>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  Fire a real API call to the PawaPay sandbox. No real money involved.
-                </p>
-
+            <div className="border-t pt-4 space-y-3">
+              <div className="flex items-center gap-2">
+                <FlaskConical className="w-4 h-4 text-amber-400" />
+                <p className="text-sm font-semibold text-amber-400">Connection Test</p>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                These calls go to the live Kelpay API configured above. Use a small amount and a number you control.
+              </p>
+              <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <Label className="text-xs text-muted-foreground uppercase tracking-wider">Operator (DRC)</Label>
-                  <select
-                    value={testOperator}
-                    onChange={(e) => { setTestOperator(e.target.value); setTestPhone(""); }}
-                    className="w-full bg-background border border-border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary"
-                  >
-                    <option value="VODACOM_MPESA_COD">M-Pesa (Vodacom)</option>
-                    <option value="AIRTEL_COD">Airtel Money</option>
-                    <option value="ORANGE_COD">Orange Money</option>
-                  </select>
-                </div>
-
-                {/* DRC sandbox quick-fill numbers */}
-                <div className="space-y-1.5">
-                  <Label className="text-xs text-muted-foreground uppercase tracking-wider">DRC Sandbox Quick-fill</Label>
-                  <div className="flex flex-wrap gap-1.5">
-                    {(testOperator === "VODACOM_MPESA_COD" ? [
-                      { phone: "243813456789", label: "✅ COMPLETED" },
-                      { phone: "243813456129", label: "⏳ SUBMITTED" },
-                      { phone: "243813456039", label: "❌ NOT APPROVED" },
-                      { phone: "243813456049", label: "❌ NO BALANCE" },
-                    ] : testOperator === "AIRTEL_COD" ? [
-                      { phone: "243973456789", label: "✅ COMPLETED" },
-                      { phone: "243973456129", label: "⏳ SUBMITTED" },
-                      { phone: "243973456069", label: "❌ FAILED" },
-                    ] : [
-                      { phone: "243893456789", label: "✅ COMPLETED" },
-                      { phone: "243893456129", label: "⏳ SUBMITTED" },
-                      { phone: "243893456039", label: "❌ NOT APPROVED" },
-                      { phone: "243893456049", label: "❌ NO BALANCE" },
-                    ]).map(({ phone, label }) => (
-                      <button
-                        key={phone}
-                        type="button"
-                        onClick={() => setTestPhone(phone)}
-                        className={`px-2 py-1 rounded text-xs border transition-colors font-mono ${
-                          testPhone === phone
-                            ? "bg-amber-500/20 border-amber-500/60 text-amber-400"
-                            : "bg-background border-border text-muted-foreground hover:border-amber-500/40 hover:text-foreground"
-                        }`}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  <Label className="text-xs text-muted-foreground uppercase tracking-wider">Phone number (MSISDN)</Label>
+                  <Label className="text-xs text-muted-foreground uppercase tracking-wider">Phone number</Label>
                   <Input
                     type="tel"
-                    placeholder="e.g. 243813456789"
+                    placeholder="243123456789"
                     value={testPhone}
                     onChange={(e) => setTestPhone(e.target.value.replace(/\D/g, ""))}
                     className="font-mono"
                   />
                 </div>
-
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
                     <Label className="text-xs text-muted-foreground uppercase tracking-wider">Amount</Label>
                     <Input type="number" value={testAmount} onChange={(e) => setTestAmount(e.target.value)} min="1" />
@@ -1589,132 +1429,62 @@ function PawapaySettingsCard({ token }: { token: string | null }) {
                     <select
                       value={testCurrency}
                       onChange={(e) => setTestCurrency(e.target.value)}
-                      className="w-full bg-background border border-border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                      className="w-full bg-background border border-border rounded-md px-3 py-2 text-sm focus:outline-none"
                     >
                       <option value="USD">USD</option>
                       <option value="CDF">CDF</option>
                     </select>
                   </div>
                 </div>
-
-                <Button
-                  onClick={() => { setTestResult(null); testMutation.mutate(); }}
-                  disabled={testMutation.isPending || !ppSettings?.hasToken}
-                  variant="outline"
-                  className="w-full gap-2 border-amber-500/40 text-amber-400 hover:bg-amber-500/10"
-                >
-                  {testMutation.isPending
-                    ? <><RefreshCw className="w-4 h-4 animate-spin" /> Sending test deposit…</>
-                    : <><FlaskConical className="w-4 h-4" /> Run Test Deposit</>}
-                </Button>
-                {!ppSettings?.hasToken && (
-                  <p className="text-xs text-destructive text-center">Configure an API token above before testing.</p>
-                )}
-
-                {testResult && (
-                  <div className={`rounded-lg border p-3 space-y-2 text-xs ${
-                    testResult.error
-                      ? "border-destructive/30 bg-destructive/5"
-                      : testResult.ok
-                        ? "border-primary/30 bg-primary/5"
-                        : "border-amber-500/30 bg-amber-500/5"
-                  }`}>
-                    {testResult.error ? (
-                      <p className="text-destructive font-semibold">Error: {testResult.error}</p>
-                    ) : (
-                      <>
-                        <div className="flex items-center justify-between">
-                          <span className="font-semibold text-sm">
-                            {testResult.ok ? "✅ Accepted" : "❌ Rejected"}
-                          </span>
-                          <span className="text-muted-foreground">HTTP {testResult.httpStatus}</span>
-                        </div>
-                        <div className="grid grid-cols-2 gap-x-4 gap-y-1">
-                          <span className="text-muted-foreground">PawaPay Status</span>
-                          <span className="font-mono font-semibold">{testResult.pawapayStatus ?? "—"}</span>
-                          <span className="text-muted-foreground">Deposit ID</span>
-                          <span className="font-mono truncate">{testResult.depositId}</span>
-                          <span className="text-muted-foreground">Operator</span>
-                          <span className="font-mono">{testResult.operator}</span>
-                          <span className="text-muted-foreground">Amount</span>
-                          <span className="font-mono">{testResult.amount} {testResult.currency}</span>
-                        </div>
-                        {testResult.response && (
-                          <details className="mt-1">
-                            <summary className="cursor-pointer text-muted-foreground hover:text-foreground">Raw response</summary>
-                            <pre className="mt-2 p-2 bg-background/60 rounded text-[10px] overflow-auto max-h-40 whitespace-pre-wrap">
-                              {JSON.stringify(testResult.response, null, 2)}
-                            </pre>
-                          </details>
-                        )}
-                        {testResult.pawapayStatus === "ACCEPTED" && (
-                          <div className="border-t border-border pt-2 space-y-2">
-                            {pollCountdown !== null ? (
-                              <p className="text-amber-400 flex items-center gap-2">
-                                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                                Checking final status in {pollCountdown}s…
-                              </p>
-                            ) : pollStatusMutation.isPending ? (
-                              <p className="text-amber-400 flex items-center gap-2">
-                                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                                Fetching final status from PawaPay…
-                              </p>
-                            ) : finalStatus ? (
-                              (() => {
-                                const raw = finalStatus.response;
-                                const fs = Array.isArray(raw) ? raw[0] : raw;
-                                const finalSt = fs?.status ?? "UNKNOWN";
-                                const isComplete = finalSt === "COMPLETED";
-                                const isFailed = finalSt === "FAILED";
-                                return (
-                                  <div className={`rounded-md p-2.5 space-y-1 ${
-                                    isComplete ? "bg-green-500/10 border border-green-500/30"
-                                    : isFailed ? "bg-destructive/10 border border-destructive/30"
-                                    : "bg-accent/30 border border-border"
-                                  }`}>
-                                    <p className={`font-bold text-sm ${isComplete ? "text-green-400" : isFailed ? "text-destructive" : "text-amber-400"}`}>
-                                      Final status: {finalSt}
-                                    </p>
-                                    {fs?.failureReason && (
-                                      <p className="text-destructive font-mono text-xs">
-                                        {fs.failureReason.failureCode}: {fs.failureReason.failureMessage}
-                                      </p>
-                                    )}
-                                    {fs?.rejectionReason && (
-                                      <p className="text-destructive font-mono text-xs">
-                                        {fs.rejectionReason.rejectionCode}: {fs.rejectionReason.rejectionMessage}
-                                      </p>
-                                    )}
-                                    <button
-                                      className="text-xs text-muted-foreground hover:text-foreground underline"
-                                      onClick={() => pollStatusMutation.mutate(testResult.depositId)}
-                                    >
-                                      Re-check
-                                    </button>
-                                  </div>
-                                );
-                              })()
-                            ) : (
-                              <div className="flex items-center gap-2">
-                                <p className="text-xs text-muted-foreground flex-1">
-                                  ACCEPTED — PawaPay will deliver the final result asynchronously.
-                                </p>
-                                <button
-                                  className="text-xs text-amber-400 underline shrink-0"
-                                  onClick={() => pollStatusMutation.mutate(testResult.depositId)}
-                                >
-                                  Check now
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        )}
-                      </>
-                    )}
-                  </div>
-                )}
               </div>
-            )}
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  variant="outline"
+                  disabled={runTest.isPending || !kpSettings?.hasToken || !testPhone}
+                  onClick={() => runTest.mutate("deposit")}
+                >
+                  Test Deposit
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={runTest.isPending || !kpSettings?.hasToken || !testPhone}
+                  onClick={() => runTest.mutate("payout")}
+                >
+                  Test Payout
+                </Button>
+              </div>
+              <div className="flex gap-2">
+                <Input
+                  placeholder="Transaction ID to check"
+                  value={checkId}
+                  onChange={(e) => setCheckId(e.target.value)}
+                  className="font-mono"
+                />
+                <Button variant="secondary" disabled={checkMutation.isPending || !checkId} onClick={() => checkMutation.mutate()}>
+                  Check Status
+                </Button>
+              </div>
+
+              {result && (
+                <div className={`rounded-lg border p-3 text-xs space-y-1 ${
+                  result.error
+                    ? "border-destructive/30 bg-destructive/5 text-destructive"
+                    : "border-primary/30 bg-primary/5"
+                }`}>
+                  <p className="font-semibold">
+                    {result.error ?? `${result.ok ? "Accepted" : "Rejected"} — HTTP ${result.httpStatus}`}
+                  </p>
+                  {result.response && (
+                    <details>
+                      <summary className="cursor-pointer text-muted-foreground">Raw response</summary>
+                      <pre className="mt-2 p-2 bg-background/60 rounded text-[10px] overflow-auto max-h-40 whitespace-pre-wrap">
+                        {JSON.stringify(result.response, null, 2)}
+                      </pre>
+                    </details>
+                  )}
+                </div>
+              )}
+            </div>
           </>
         )}
       </CardContent>

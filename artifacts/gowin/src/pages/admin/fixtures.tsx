@@ -163,6 +163,7 @@ export default function AdminFixtures() {
 
       <Card className="border-border bg-card">
         <CardContent className="p-0">
+          <div className="overflow-x-auto">
           <Table>
             <TableHeader className="bg-accent/10">
               <TableRow>
@@ -215,6 +216,7 @@ export default function AdminFixtures() {
               )}
             </TableBody>
           </Table>
+          </div>
         </CardContent>
       </Card>
 

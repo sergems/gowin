@@ -149,7 +149,13 @@ export async function autoSettleFinishedFixtures(): Promise<{
     }
 
     if (hasLoss) {
-      await db.update(betsTable).set({ status: "lost" }).where(eq(betsTable.id, bet.id));
+      // Conditional claim — a concurrent settle cannot mark the same bet twice.
+      const [claimed] = await db
+        .update(betsTable)
+        .set({ status: "lost" })
+        .where(and(eq(betsTable.id, bet.id), eq(betsTable.status, "pending")))
+        .returning();
+      if (!claimed) continue;
       lost++;
       if (!bet.branchId) {
         notifyBetLost(bet.userId, bet.id).catch(() => {});
@@ -159,40 +165,56 @@ export async function autoSettleFinishedFixtures(): Promise<{
 
     if (hasPending) continue;
 
-    await db.update(betsTable).set({ status: "won" }).where(eq(betsTable.id, bet.id));
-    won++;
-
     // Branch bets (placed by agents on behalf of walk-in customers) are NOT
     // auto-credited — the winner claims cash at the payout desk instead.
     // Regular online-user bets are credited to their wallet as before.
-    if (!bet.branchId) {
-      const storedPotentialWin = parseFloat(bet.potentialWin as any);
-      const stake = parseFloat(bet.stake as any);
-      // Divide out void-leg odds contributions; if all legs are void this equals stake (full refund).
-      const payout = voidOddsDivisor > 1.0
-        ? Math.max(stake, storedPotentialWin / voidOddsDivisor)
-        : storedPotentialWin;
-      await db.transaction(async (tx) => {
+    const storedPotentialWin = parseFloat(bet.potentialWin as any);
+    const stake = parseFloat(bet.stake as any);
+    // Divide out void-leg odds contributions; if all legs are void this equals stake (full refund).
+    const payout = voidOddsDivisor > 1.0
+      ? Math.max(stake, storedPotentialWin / voidOddsDivisor)
+      : storedPotentialWin;
+    const claimState: { claimed: boolean; currency?: string } = { claimed: false };
+    let notifiedAmount = "0.00";
+
+    await db.transaction(async (tx) => {
+      // Claim the bet before crediting — only one worker can flip pending→won.
+      const [claimed] = await tx
+        .update(betsTable)
+        .set({ status: "won" })
+        .where(and(eq(betsTable.id, bet.id), eq(betsTable.status, "pending")))
+        .returning();
+      if (!claimed) return;
+      claimState.claimed = true;
+
+      if (!bet.branchId) {
         const [wallet] = await tx
           .select()
           .from(walletsTable)
           .where(eq(walletsTable.userId, bet.userId))
           .limit(1);
         if (wallet) {
-          const newBalance = parseFloat(wallet.balance) + payout;
+          claimState.currency = wallet.currency ?? "USD";
+          notifiedAmount = payout.toFixed(2);
+          // Atomic numeric increment — no stale read-modify-write of the balance.
           await tx
             .update(walletsTable)
-            .set({ balance: newBalance.toFixed(2) })
+            .set({ balance: sql`${walletsTable.balance} + ${notifiedAmount}` })
             .where(eq(walletsTable.id, wallet.id));
           await tx.insert(transactionsTable).values({
             walletId: wallet.id,
-            amount: payout.toFixed(2),
+            amount: notifiedAmount,
             type: "bet_won",
             description: `Bet #${bet.id} won`,
           });
-          notifyBetWon(bet.userId, payout.toFixed(2), wallet.currency ?? "USD", bet.id).catch(() => {});
         }
-      });
+      }
+    });
+
+    if (!claimState.claimed) continue;
+    won++;
+    if (!bet.branchId && claimState.currency) {
+      notifyBetWon(bet.userId, notifiedAmount, claimState.currency, bet.id).catch(() => {});
     }
   }
 

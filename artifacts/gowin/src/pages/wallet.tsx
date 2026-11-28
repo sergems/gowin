@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useGetMyWallet, useGetMyTransactions } from "@workspace/api-client-react";
-import { useLocation, Link } from "wouter";
+import { useLocation, useSearch, Link } from "wouter";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,6 +15,7 @@ import { format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
+import { StatusBadge } from "@/components/StatusBadge";
 
 async function postWalletAction(path: string, token: string | null, body: object) {
   const res = await fetch(path, {
@@ -30,8 +31,13 @@ async function postWalletAction(path: string, token: string | null, body: object
   return data;
 }
 
-const QUICK_AMOUNTS = [500, 1000, 2500, 5000];
-const CDF_QUICK_AMOUNTS = [50_000, 100_000, 250_000, 500_000];
+// Preset amounts are always defined in USD; the CDF side shows the same values
+// converted at the live rate and rounded to the nearest 100 CDF.
+const USD_QUICK_AMOUNTS = [2, 5, 10, 50, 100];
+const quickAmounts = (currency: string, rate: number) =>
+  currency === "CDF"
+    ? USD_QUICK_AMOUNTS.map((usd) => Math.round((usd * rate) / 100) * 100)
+    : USD_QUICK_AMOUNTS;
 
 const DRC_OPERATOR_NAMES: Record<string, string> = {
   VODACOM_MPESA_COD: "M-Pesa (Vodacom)",
@@ -52,11 +58,11 @@ interface Withdrawal {
   phoneNumber: string | null;
   status: string;
   adminNote: string | null;
-  pawapayStatus: string | null;
+  kelpayStatus: string | null;
   createdAt: string;
 }
 
-interface PawapayConfig {
+interface KelpayConfig {
   enabled: boolean;
   depositsEnabled: boolean;
   withdrawalsEnabled: boolean;
@@ -74,26 +80,6 @@ interface UserProfile {
   secondaryMobileOperator: string | null;
 }
 
-const STATUS_CONFIG: Record<string, { label: string; color: string; Icon: any }> = {
-  pending:    { label: "Pending",    color: "bg-amber-500/15 text-amber-500 border-amber-500/30",       Icon: Clock },
-  approved:   { label: "Approved",  color: "bg-blue-500/15 text-blue-500 border-blue-500/30",          Icon: CheckCircle2 },
-  rejected:   { label: "Rejected",  color: "bg-destructive/15 text-destructive border-destructive/30", Icon: XCircle },
-  paid:       { label: "Paid",      color: "bg-primary/15 text-primary border-primary/30",             Icon: Banknote },
-  processing: { label: "Processing",color: "bg-violet-500/15 text-violet-500 border-violet-500/30",   Icon: Loader2 },
-  completed:  { label: "Completed", color: "bg-primary/15 text-primary border-primary/30",             Icon: CheckCircle2 },
-  failed:     { label: "Failed",    color: "bg-destructive/15 text-destructive border-destructive/30", Icon: XCircle },
-};
-
-function StatusBadge({ status }: { status: string }) {
-  const cfg = STATUS_CONFIG[status] ?? STATUS_CONFIG.pending;
-  const Icon = cfg.Icon;
-  return (
-    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border ${cfg.color}`}>
-      <Icon className="w-3 h-3" /> {cfg.label}
-    </span>
-  );
-}
-
 // ── Account Selector Component ────────────────────────────────────────────
 function AccountSelector({
   profile,
@@ -104,21 +90,25 @@ function AccountSelector({
   selected: "primary" | "secondary";
   onChange: (v: "primary" | "secondary") => void;
 }) {
-  const hasPrimary = !!profile.phoneNumber && !!profile.mobileOperator;
-  const hasSecondary = !!profile.secondaryPhoneNumber && !!profile.secondaryMobileOperator;
+  const { t } = useSiteSettings();
+  // Kelpay derives the operator from the number, so a phone number is enough.
+  const hasPrimary = !!profile.phoneNumber;
+  const hasSecondary = !!profile.secondaryPhoneNumber;
 
   return (
     <div className="space-y-2">
-      <Label className="text-xs text-muted-foreground uppercase tracking-wider">Payment Account</Label>
+      <Label className="text-xs text-muted-foreground uppercase tracking-wider">{t("wallet.payment_account")}</Label>
       <div className="grid gap-2">
         {hasPrimary && (
           <button
             type="button"
+            data-premium-account
+            aria-pressed={selected === "primary"}
             onClick={() => onChange("primary")}
-            className={`flex items-center gap-3 p-3 rounded-lg border-2 text-left transition-colors ${
+            className={`flex items-center gap-3 p-3 border text-left ${
               selected === "primary"
-                ? "border-primary bg-primary/5"
-                : "border-border hover:border-primary/40"
+                ? "border-primary/70 bg-primary/[0.07]"
+                : "border-border bg-accent/20 hover:border-primary/40"
             }`}
           >
             <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
@@ -127,9 +117,9 @@ function AccountSelector({
               <Smartphone className="w-4 h-4" />
             </div>
             <div className="flex-1 min-w-0">
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-0.5">Primary</p>
+              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-0.5">{t("wallet.primary")}</p>
               <p className="font-mono text-sm font-semibold truncate">{profile.phoneNumber}</p>
-              <p className="text-xs text-muted-foreground">{operatorLabel(profile.mobileOperator)}</p>
+              {profile.mobileOperator && <p className="text-xs text-muted-foreground">{operatorLabel(profile.mobileOperator)}</p>}
             </div>
             {selected === "primary" && <CheckCircle className="w-4 h-4 text-primary shrink-0" />}
           </button>
@@ -137,34 +127,36 @@ function AccountSelector({
         {hasSecondary && (
           <button
             type="button"
+            data-premium-account
+            aria-pressed={selected === "secondary"}
             onClick={() => onChange("secondary")}
-            className={`flex items-center gap-3 p-3 rounded-lg border-2 text-left transition-colors ${
+            className={`flex items-center gap-3 p-3 border text-left ${
               selected === "secondary"
-                ? "border-blue-500 bg-blue-500/5"
-                : "border-border hover:border-blue-500/40"
+                ? "border-sky-400/70 bg-sky-400/[0.07]"
+                : "border-border bg-accent/20 hover:border-sky-400/40"
             }`}
           >
             <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
-              selected === "secondary" ? "bg-blue-500/20 text-blue-400" : "bg-accent text-muted-foreground"
+              selected === "secondary" ? "bg-sky-400/20 text-sky-400" : "bg-accent text-muted-foreground"
             }`}>
               <Phone className="w-4 h-4" />
             </div>
             <div className="flex-1 min-w-0">
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-0.5">Secondary</p>
+              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-0.5">{t("wallet.secondary")}</p>
               <p className="font-mono text-sm font-semibold truncate">{profile.secondaryPhoneNumber}</p>
-              <p className="text-xs text-muted-foreground">{operatorLabel(profile.secondaryMobileOperator)}</p>
+              {profile.secondaryMobileOperator && <p className="text-xs text-muted-foreground">{operatorLabel(profile.secondaryMobileOperator)}</p>}
             </div>
-            {selected === "secondary" && <CheckCircle className="w-4 h-4 text-blue-500 shrink-0" />}
+            {selected === "secondary" && <CheckCircle className="w-4 h-4 text-sky-400 shrink-0" />}
           </button>
         )}
         {!hasPrimary && (
           <div className="flex items-start gap-3 p-3 rounded-lg border border-amber-500/40 bg-amber-500/5">
             <AlertTriangle className="w-4 h-4 text-amber-500 mt-0.5 shrink-0" />
             <div>
-              <p className="text-sm font-semibold text-amber-500">No payment account set</p>
+              <p className="text-sm font-semibold text-amber-500">{t("wallet.no_payment_account")}</p>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Set your phone number and mobile operator in{" "}
-                <Link href="/profile" className="text-primary underline">your profile</Link> to deposit and withdraw.
+                {t("wallet.no_payment_account_desc")}{" "}
+                <Link href="/profile" className="text-primary underline">{t("nav.profile")}</Link>
               </p>
             </div>
           </div>
@@ -179,13 +171,22 @@ export default function Wallet() {
   const { data: transactionsData, isLoading: isTransactionsLoading } = useGetMyTransactions();
   const { token, user } = useAuth();
   const { toast } = useToast();
-  const { formatCurrency, t } = useSiteSettings();
+  const { formatCurrency, parseAmount, t } = useSiteSettings();
   const queryClient = useQueryClient();
   const [, navigate] = useLocation();
+  const searchStr = useSearch();
 
   const isRestrictedRole = ["agent", "branch_admin", "payout", "payment_clerk"].includes(user?.role ?? "");
 
-  const [activeTab, setActiveTab] = useState<"mobile" | "voucher" | "withdraw">("mobile");
+  const [activeTab, setActiveTab] = useState<"mobile" | "voucher" | "withdraw">(() => {
+    const tab = new URLSearchParams(searchStr).get("tab");
+    return tab === "voucher" || tab === "withdraw" ? tab : "mobile";
+  });
+  // "Try again" on the deposit status page returns here with ?tab=mobile.
+  useEffect(() => {
+    const tab = new URLSearchParams(searchStr).get("tab");
+    if (tab === "mobile") setActiveTab("mobile");
+  }, [searchStr]);
   const [voucherCode, setVoucherCode] = useState("");
   const [isRedeeming, setIsRedeeming] = useState(false);
 
@@ -225,39 +226,38 @@ export default function Wallet() {
     },
   });
 
-  const { data: ppConfig } = useQuery<PawapayConfig>({
-    queryKey: ["/api/pawapay/config"],
+  const { data: kpConfig } = useQuery<KelpayConfig>({
+    queryKey: ["/api/kelpay/config"],
     queryFn: async () => {
-      const res = await fetch("/api/pawapay/config");
+      const res = await fetch("/api/kelpay/config");
       return res.json();
     },
     staleTime: 60_000,
   });
 
   const { data: exchangeRate } = useQuery<{ rate: number; isFallback: boolean }>({
-    queryKey: ["/api/pawapay/exchange-rate"],
+    queryKey: ["/api/kelpay/exchange-rate"],
     queryFn: async () => {
-      const res = await fetch("/api/pawapay/exchange-rate");
+      const res = await fetch("/api/kelpay/exchange-rate");
       return res.json();
     },
     staleTime: 60 * 60 * 1000,
-    enabled: !!ppConfig?.enabled,
+    enabled: !!kpConfig?.enabled,
   });
 
   const usdToCdf = exchangeRate?.rate ?? 2800;
   const depositMax = depositCurrency === "CDF"
-    ? Math.round((ppConfig?.maxDeposit ?? 10000) * usdToCdf)
-    : (ppConfig?.maxDeposit ?? 10000);
+    ? Math.round((kpConfig?.maxDeposit ?? 10000) * usdToCdf)
+    : (kpConfig?.maxDeposit ?? 10000);
   const depositMin = depositCurrency === "CDF"
-    ? Math.round((ppConfig?.minDeposit ?? 1) * usdToCdf)
-    : (ppConfig?.minDeposit ?? 1);
+    ? Math.round((kpConfig?.minDeposit ?? 1) * usdToCdf)
+    : (kpConfig?.minDeposit ?? 1);
 
-  const hasPrimaryAccount = !!(profile?.phoneNumber && profile?.mobileOperator);
-  const hasSecondaryAccount = !!(profile?.secondaryPhoneNumber && profile?.secondaryMobileOperator);
+  // Kelpay derives the operator from the phone number, so only the number matters.
 
   const depositMutation = useMutation({
     mutationFn: async () => {
-      const res = await fetch("/api/pawapay/deposits", {
+      const res = await fetch("/api/kelpay/deposits", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({
@@ -273,7 +273,7 @@ export default function Wallet() {
     onSuccess: (data) => {
       navigate(`/wallet/deposit/${data.depositId}`);
     },
-    onError: (e: any) => toast({ title: "Deposit failed", description: e.message, variant: "destructive" }),
+    onError: (e: any) => toast({ title: t("wallet.deposit_failed"), description: e.message, variant: "destructive" }),
   });
 
   const withdrawMutation = useMutation({
@@ -292,12 +292,12 @@ export default function Wallet() {
       return data;
     },
     onSuccess: () => {
-      toast({ title: "Withdrawal requested", description: "Your request has been submitted for review.", variant: "success" });
+      toast({ title: t("wallet.withdrawal_requested"), description: t("wallet.submitted_for_review"), variant: "success" });
       setWithdrawAmount("");
       queryClient.invalidateQueries({ queryKey: ["/api/wallet"] });
       queryClient.invalidateQueries({ queryKey: ["/api/wallet/withdrawals"] });
     },
-    onError: (e: any) => toast({ title: "Request failed", description: e.message, variant: "destructive" }),
+    onError: (e: any) => toast({ title: t("wallet.request_failed"), description: e.message, variant: "destructive" }),
   });
 
   const handleRedeemVoucher = async () => {
@@ -331,8 +331,31 @@ export default function Wallet() {
     ? { phone: profile?.secondaryPhoneNumber, operator: profile?.secondaryMobileOperator }
     : { phone: profile?.phoneNumber, operator: profile?.mobileOperator };
 
-  const depositAccountReady = !!(selectedDepositAccount.phone && selectedDepositAccount.operator);
-  const withdrawAccountReady = !!(selectedWithdrawAccount.phone && selectedWithdrawAccount.operator);
+  // Kelpay detects the operator from the phone number, so only a number is required.
+  const depositAccountReady = !!selectedDepositAccount.phone;
+  const withdrawAccountReady = !!selectedWithdrawAccount.phone;
+
+  const depositAmountNum = parseFloat(depositAmount);
+  const depositError = !depositAmount
+    ? ""
+    : !Number.isFinite(depositAmountNum) || depositAmountNum <= 0
+      ? t("wallet.invalid_amount")
+      : depositAmountNum < depositMin
+        ? t("wallet.min_amount").replace("{min}", depositMin.toLocaleString())
+        : depositAmountNum > depositMax
+          ? t("wallet.max_amount").replace("{max}", depositMax.toLocaleString())
+          : "";
+
+  const withdrawAmountNum = parseFloat(withdrawAmount);
+  const withdrawAmountUsd = Number.isFinite(withdrawAmountNum) ? parseAmount(withdrawAmountNum) : 0;
+  const availableBalance = Number(wallet?.balance ?? 0);
+  const withdrawError = !withdrawAmount
+    ? ""
+    : !Number.isFinite(withdrawAmountNum) || withdrawAmountUsd <= 0
+      ? t("wallet.invalid_amount")
+      : withdrawAmountUsd > availableBalance
+        ? t("wallet.insufficient_balance")
+        : "";
 
   return (
     <div className="space-y-4">
@@ -347,22 +370,24 @@ export default function Wallet() {
       {isWalletLoading ? (
         <div className="h-20 bg-accent/50 rounded-xl animate-pulse" />
       ) : (
-        <Card className="border-primary/20 bg-primary/5">
-          <CardContent className="p-4">
-            <div className="flex flex-col items-center text-center gap-1">
-              <div className="w-9 h-9 rounded-full bg-primary/20 flex items-center justify-center">
-                <WalletIcon className="w-4 h-4 text-primary" />
+        <Card data-premium-card="balance" className="border-primary/30">
+          <CardContent className="p-5 sm:p-6">
+            <div className="relative flex flex-col items-center text-center gap-2">
+              <div className="w-10 h-10 rounded-full bg-primary/15 border border-primary/30 flex items-center justify-center shadow-[0_0_28px_-10px_hsl(var(--primary))]">
+                <WalletIcon className="w-5 h-5 text-primary" />
               </div>
-              <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-widest">
+              <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-[0.2em]">
                 {isRestrictedRole ? t("wallet.balance_allocated") : t("wallet.balance")}
               </p>
-              <h2 className="text-2xl font-black tracking-tight break-all leading-none">{formatCurrency(wallet?.balance ?? 0)}</h2>
+              <h2 className="balance-amount text-3xl sm:text-4xl font-bold text-foreground leading-none">
+                {formatCurrency(wallet?.balance ?? 0)}
+              </h2>
               {(wallet?.bonusBalance ?? 0) > 0 && (
-                <div className="flex items-center gap-2 text-xs mt-0.5">
-                  <span className="text-muted-foreground">Bonus:</span>
-                  <span className="font-semibold text-amber-500">{formatCurrency(wallet?.bonusBalance ?? 0)}</span>
+                <div className="flex items-center gap-2 rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-xs">
+                  <span className="text-amber-400/80">{t("wallet.bonus_label")}</span>
+                  <span className="font-semibold text-amber-400">{formatCurrency(wallet?.bonusBalance ?? 0)}</span>
                   {(wallet?.bonusRolloverRemaining ?? 0) > 0 && (
-                    <span className="text-muted-foreground">(${Number(wallet?.bonusRolloverRemaining ?? 0).toFixed(2)} rollover)</span>
+                    <span className="text-muted-foreground">· ${Number(wallet?.bonusRolloverRemaining ?? 0).toFixed(2)} {t("wallet.rollover_remaining")}</span>
                   )}
                 </div>
               )}
@@ -373,36 +398,70 @@ export default function Wallet() {
 
       {/* Action Tabs — hidden for staff */}
       {!isRestrictedRole && (
-        <Card>
-          <CardHeader className="pb-2">
-            <div className="grid grid-cols-3 gap-1.5">
+        <Card data-premium-card className="overflow-hidden">
+          <CardHeader className="pb-3">
+            <div
+              className="grid grid-cols-3 gap-1.5 rounded-xl border border-border/70 bg-background/40 p-1.5"
+              role="tablist"
+              aria-label={t("wallet.actions")}
+            >
               <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "mobile"}
+                aria-controls="wallet-tabpanel"
+                id="wallet-tab-mobile"
+                data-premium-tab
                 onClick={() => setActiveTab("mobile")}
-                className={`flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg text-xs font-semibold transition-colors ${activeTab === "mobile" ? "bg-primary text-primary-foreground" : "bg-accent/50 text-muted-foreground hover:bg-accent"}`}
+                className={`flex items-center justify-center gap-1.5 text-xs font-semibold ${
+                  activeTab === "mobile"
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+                }`}
               >
                 <Smartphone className="w-3.5 h-3.5 shrink-0" /> Deposit
               </button>
               <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "voucher"}
+                aria-controls="wallet-tabpanel"
+                id="wallet-tab-voucher"
+                data-premium-tab
                 onClick={() => setActiveTab("voucher")}
-                className={`flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg text-xs font-semibold transition-colors ${activeTab === "voucher" ? "bg-amber-500 text-white" : "bg-accent/50 text-muted-foreground hover:bg-accent"}`}
+                className={`flex items-center justify-center gap-1.5 text-xs font-semibold ${
+                  activeTab === "voucher"
+                    ? "bg-amber-500 text-white"
+                    : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+                }`}
               >
                 <Ticket className="w-3.5 h-3.5 shrink-0" /> Voucher
               </button>
               <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "withdraw"}
+                aria-controls="wallet-tabpanel"
+                id="wallet-tab-withdraw"
+                data-premium-tab
                 onClick={() => setActiveTab("withdraw")}
-                className={`flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg text-xs font-semibold transition-colors ${activeTab === "withdraw" ? "bg-destructive text-destructive-foreground" : "bg-accent/50 text-muted-foreground hover:bg-accent"}`}
+                className={`flex items-center justify-center gap-1.5 text-xs font-semibold ${
+                  activeTab === "withdraw"
+                    ? "bg-destructive text-destructive-foreground"
+                    : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+                }`}
               >
                 <Minus className="w-3.5 h-3.5 shrink-0" /> Withdraw
               </button>
             </div>
           </CardHeader>
 
-          <CardContent className="space-y-4">
+          <CardContent className="space-y-4" id="wallet-tabpanel" role="tabpanel" aria-labelledby={`wallet-tab-${activeTab}`}>
 
             {/* ── Mobile Money Deposit ── */}
             {activeTab === "mobile" && (
               <div className="space-y-4">
-                {(!ppConfig?.enabled || !ppConfig.depositsEnabled) ? (
+                {(!kpConfig?.enabled || !kpConfig.depositsEnabled) ? (
                   <div className="flex flex-col items-center gap-3 py-8 text-center">
                     <Smartphone className="w-10 h-10 text-muted-foreground/40" />
                     <p className="text-muted-foreground">{t("wallet.mm_not_available")}</p>
@@ -415,18 +474,21 @@ export default function Wallet() {
                     </div>
 
                     {/* Currency selector */}
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid grid-cols-2 gap-2.5" role="group" aria-label="Deposit currency">
                       {["USD", "CDF"].map((cur) => (
                         <button
                           key={cur}
+                          type="button"
+                          data-premium-chip
+                          aria-pressed={depositCurrency === cur}
                           onClick={() => { setDepositCurrency(cur); setDepositAmount(""); }}
-                          className={`py-2.5 rounded-lg text-sm font-bold border-2 transition-colors ${
+                          className={`text-sm font-semibold border ${
                             depositCurrency === cur
-                              ? "border-primary bg-primary/10 text-primary"
-                              : "border-border text-muted-foreground hover:border-primary/40"
+                              ? "border-primary/70 bg-primary/10 text-primary"
+                              : "border-border bg-accent/20 text-muted-foreground hover:border-primary/40"
                           }`}
                         >
-                          {cur === "CDF" ? "CDF" : "USD ($)"}
+                          {cur === "CDF" ? "CDF (FC)" : "USD ($)"}
                         </button>
                       ))}
                     </div>
@@ -436,21 +498,37 @@ export default function Wallet() {
                       <div className="flex items-center gap-2 px-3 py-2 rounded-md bg-accent/40 border border-border text-xs text-muted-foreground">
                         <span>{t("wallet.mm_rate")} <strong className="text-foreground">1 USD = {usdToCdf.toLocaleString(undefined, { maximumFractionDigits: 0 })} CDF</strong></span>
                         {exchangeRate?.isFallback && <span className="text-amber-400">({t("wallet.mm_estimated")})</span>}
-                        <span className="ml-auto">Max: <strong className="text-foreground">{depositMax.toLocaleString()} CDF</strong></span>
+                        <span className="ml-auto">{t("wallet.mm_max")} <strong className="text-foreground">{depositMax.toLocaleString()} CDF</strong></span>
                       </div>
                     )}
 
-                    {/* Quick amounts */}
-                    <div className="flex gap-2 flex-wrap">
-                      {(depositCurrency === "CDF" ? CDF_QUICK_AMOUNTS : QUICK_AMOUNTS).map((amt) => (
-                        <button
-                          key={amt}
-                          onClick={() => setDepositAmount(String(amt))}
-                          className="px-3 py-1.5 rounded-md border border-border text-sm font-medium hover:bg-primary/10 hover:border-primary/40 transition-colors"
-                        >
-                          {depositCurrency === "CDF" ? `${amt.toLocaleString()} CDF` : `$${amt}`}
-                        </button>
-                      ))}
+                    {/* Quick amounts — USD presets converted to CDF at the live rate */}
+                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-2" role="group" aria-label="Quick deposit amounts">
+                      {quickAmounts(depositCurrency, usdToCdf).map((amt, i) => {
+                        const selected = depositAmount === String(amt);
+                        return (
+                          <button
+                            key={amt}
+                            type="button"
+                            data-premium-chip
+                            data-selected={selected}
+                            aria-pressed={selected}
+                            onClick={() => setDepositAmount(String(amt))}
+                            className={`flex flex-col items-center justify-center leading-tight tabular-nums border ${
+                              selected
+                                ? "border-primary/70 bg-primary/[0.12] text-primary"
+                                : "border-border bg-accent/20 text-foreground hover:border-primary/40"
+                            }`}
+                          >
+                            <span className="text-xs sm:text-sm font-semibold">
+                              {depositCurrency === "CDF" ? amt.toLocaleString() : `$${amt}`}
+                            </span>
+                            <span className="text-[10px] font-normal text-muted-foreground">
+                              {depositCurrency === "CDF" ? `≈ $${USD_QUICK_AMOUNTS[i]}` : "USD"}
+                            </span>
+                          </button>
+                        );
+                      })}
                     </div>
 
                     <div className="space-y-2">
@@ -462,6 +540,7 @@ export default function Wallet() {
                         onChange={(e) => setDepositAmount(e.target.value)}
                         className="text-lg font-semibold"
                       />
+                      {depositError && <p className="text-xs text-destructive" role="alert">{depositError}</p>}
                     </div>
 
                     {/* Account selector for deposit */}
@@ -472,8 +551,9 @@ export default function Wallet() {
                     />
 
                     <Button
-                      className="w-full"
-                      disabled={!depositAmount || !depositAccountReady || depositMutation.isPending}
+                      data-premium-btn
+                      className="w-full text-base"
+                      disabled={!!depositError || !depositAmount || !depositAccountReady || depositMutation.isPending}
                       onClick={() => depositMutation.mutate()}
                     >
                       {depositMutation.isPending ? (
@@ -485,9 +565,9 @@ export default function Wallet() {
 
                     {depositAccountReady && (
                       <p className="text-xs text-muted-foreground text-center">
-                        Payment push will be sent to{" "}
-                        <strong className="text-foreground font-mono">{selectedDepositAccount.phone}</strong>{" "}
-                        via <strong className="text-foreground">{operatorLabel(selectedDepositAccount.operator ?? null)}</strong>
+                        {t("wallet.push_sent_to")}{" "}
+                        <strong className="text-foreground font-mono break-all">{selectedDepositAccount.phone}</strong>{" "}
+                        {t("wallet.via")} <strong className="text-foreground">{operatorLabel(selectedDepositAccount.operator ?? null)}</strong>
                       </p>
                     )}
                   </>
@@ -515,9 +595,11 @@ export default function Wallet() {
                     maxLength={20}
                   />
                   <Button
+                    variant="amber"
+                    data-premium-btn
                     onClick={handleRedeemVoucher}
                     disabled={isRedeeming || !voucherCode.trim()}
-                    className="bg-amber-500 hover:bg-amber-600 text-white px-6"
+                    className="px-6"
                   >
                     {isRedeeming ? t("wallet.redeeming") : t("wallet.redeem")}
                   </Button>
@@ -529,18 +611,21 @@ export default function Wallet() {
             {activeTab === "withdraw" && (
               <div className="space-y-4">
                 {/* Currency selector */}
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 gap-2.5" role="group" aria-label="Withdrawal currency">
                   {["USD", "CDF"].map((cur) => (
                     <button
                       key={cur}
-                      onClick={() => { setWithdrawCurrency(cur); }}
-                      className={`py-2.5 rounded-lg text-sm font-bold border-2 transition-colors ${
+                      type="button"
+                      data-premium-chip
+                      aria-pressed={withdrawCurrency === cur}
+                      onClick={() => { setWithdrawCurrency(cur); setWithdrawAmount(""); }}
+                      className={`text-sm font-semibold border ${
                         withdrawCurrency === cur
-                          ? "border-destructive bg-destructive/10 text-destructive"
-                          : "border-border text-muted-foreground hover:border-destructive/40"
+                          ? "border-destructive/70 bg-destructive/10 text-destructive"
+                          : "border-border bg-accent/20 text-muted-foreground hover:border-destructive/40"
                       }`}
                     >
-                      {cur}
+                      {cur === "CDF" ? "CDF (FC)" : "USD ($)"}
                     </button>
                   ))}
                 </div>
@@ -552,17 +637,33 @@ export default function Wallet() {
                   onChange={(v) => setWithdrawAccountType(v)}
                 />
 
-                {/* Quick amounts */}
-                <div className="flex gap-2 flex-wrap">
-                  {QUICK_AMOUNTS.map((amt) => (
-                    <button
-                      key={amt}
-                      onClick={() => setWithdrawAmount(String(amt))}
-                      className="px-3 py-1.5 rounded-md border border-border text-sm font-medium hover:bg-destructive/10 hover:border-destructive/40 transition-colors"
-                    >
-                      {withdrawCurrency === "CDF" ? `${amt.toLocaleString()} CDF` : `$${amt}`}
-                    </button>
-                  ))}
+                {/* Quick amounts — same USD presets, converted for CDF */}
+                <div className="grid grid-cols-3 sm:grid-cols-5 gap-2" role="group" aria-label="Quick withdrawal amounts">
+                  {quickAmounts(withdrawCurrency, usdToCdf).map((amt, i) => {
+                    const selected = withdrawAmount === String(amt);
+                    return (
+                      <button
+                        key={amt}
+                        type="button"
+                        data-premium-chip
+                        data-selected={selected}
+                        aria-pressed={selected}
+                        onClick={() => setWithdrawAmount(String(amt))}
+                        className={`flex flex-col items-center justify-center leading-tight tabular-nums border ${
+                          selected
+                            ? "border-destructive/70 bg-destructive/[0.12] text-destructive"
+                            : "border-border bg-accent/20 text-foreground hover:border-destructive/40"
+                        }`}
+                      >
+                        <span className="text-xs sm:text-sm font-semibold">
+                          {withdrawCurrency === "CDF" ? amt.toLocaleString() : `$${amt}`}
+                        </span>
+                        <span className="text-[10px] font-normal text-muted-foreground">
+                          {withdrawCurrency === "CDF" ? `≈ $${USD_QUICK_AMOUNTS[i]}` : "USD"}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
 
                 <Input
@@ -572,12 +673,14 @@ export default function Wallet() {
                   onChange={(e) => setWithdrawAmount(e.target.value)}
                   className="text-lg font-semibold"
                 />
+                {withdrawError && <p className="text-xs text-destructive" role="alert">{withdrawError}</p>}
 
                 <Button
                   variant="destructive"
+                  data-premium-btn
                   onClick={() => withdrawMutation.mutate()}
-                  disabled={withdrawMutation.isPending || !withdrawAmount || !withdrawAccountReady}
-                  className="w-full"
+                  disabled={withdrawMutation.isPending || !!withdrawError || !withdrawAmount || !withdrawAccountReady}
+                  className="w-full text-base shadow-[0_10px_24px_-14px_rgba(239,68,68,0.9)]"
                 >
                   {withdrawMutation.isPending
                     ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> {t("wallet.mm_submitting")}</>
@@ -586,9 +689,9 @@ export default function Wallet() {
 
                 {withdrawAccountReady && (
                   <p className="text-xs text-muted-foreground">
-                    Payout will be sent to{" "}
-                    <strong className="text-foreground font-mono">{selectedWithdrawAccount.phone}</strong>{" "}
-                    via <strong className="text-foreground">{operatorLabel(selectedWithdrawAccount.operator ?? null)}</strong>
+                    {t("wallet.payout_to")}{" "}
+                    <strong className="text-foreground font-mono break-all">{selectedWithdrawAccount.phone}</strong>{" "}
+                    {t("wallet.via")} <strong className="text-foreground">{operatorLabel(selectedWithdrawAccount.operator ?? null)}</strong>
                   </p>
                 )}
                 <p className="text-xs text-muted-foreground">{t("wallet.withdrawal_desc")}</p>
@@ -615,20 +718,20 @@ export default function Wallet() {
           ) : (
             <div className="space-y-2">
               {withdrawals.map((w) => (
-                <div key={w.id} className="flex items-center justify-between p-3 rounded-lg border border-border bg-card">
+                <div key={w.id} data-premium-row className="flex items-center justify-between p-3 border border-border bg-card">
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 mb-0.5 flex-wrap">
                       <span className="font-bold text-sm">{formatCurrency(w.amount)}</span>
                       <span className="text-[10px] px-1.5 py-0.5 rounded bg-accent text-muted-foreground font-medium">{w.currency ?? "USD"}</span>
                       <StatusBadge status={w.status} />
                     </div>
-                    <p className="text-[10px] text-muted-foreground">{w.phoneNumber ?? w.bankDetails}</p>
+                    <p className="text-[10px] text-muted-foreground break-all truncate max-w-full" title={w.phoneNumber ?? w.bankDetails ?? ""}>{w.phoneNumber ?? w.bankDetails}</p>
                     <p className="text-[10px] text-muted-foreground">{format(new Date(w.createdAt), "PP p")}</p>
-                    {w.pawapayStatus && (
-                      <p className="text-[10px] text-muted-foreground">PawaPay: <span className="font-mono font-semibold">{w.pawapayStatus}</span></p>
+                    {w.kelpayStatus && (
+                      <p className="text-[10px] text-muted-foreground">Kelpay: <span className="font-mono font-semibold">{w.kelpayStatus}</span></p>
                     )}
                     {w.status === "rejected" && w.adminNote && (
-                      <p className="text-[10px] text-destructive mt-0.5">Reason: {w.adminNote}</p>
+                      <p className="text-[10px] text-destructive mt-0.5">{t("wallet.withdrawal_reason")}: {w.adminNote}</p>
                     )}
                     {w.status === "rejected" && <p className="text-[10px] text-primary font-medium">{t("wallet.refunded")}</p>}
                   </div>
@@ -636,7 +739,7 @@ export default function Wallet() {
                     w.status === "completed" || w.status === "paid" ? "bg-primary/20 text-primary" :
                     w.status === "approved" ? "bg-blue-500/20 text-blue-500" :
                     w.status === "rejected" || w.status === "failed" ? "bg-destructive/20 text-destructive" :
-                    w.status === "processing" ? "bg-violet-500/20 text-violet-500" :
+                    w.status === "processing" ? "bg-sky-400/20 text-sky-400" :
                     "bg-amber-500/20 text-amber-500"
                   }`}>
                     {(w.status === "completed" || w.status === "paid") ? <Banknote className="w-4 h-4" /> :
@@ -670,7 +773,7 @@ export default function Wallet() {
               {transactions.map((tx) => {
                 const isCredit = ["credit", "bet_won", "bet_refund", "voucher_redeem"].includes(tx.type);
                 return (
-                  <div key={tx.id} className="flex items-center justify-between p-2.5 rounded-lg border border-border bg-card hover:bg-accent/20 transition-colors">
+                  <div key={tx.id} data-premium-row className="flex items-center justify-between p-2.5 border border-border bg-card hover:bg-accent/20">
                     <div className="flex items-center gap-2.5 min-w-0">
                       <div className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${isCredit ? "bg-primary/20 text-primary" : "bg-destructive/20 text-destructive"}`}>
                         {isCredit ? <ArrowDownRight className="w-3.5 h-3.5" /> : <ArrowUpRight className="w-3.5 h-3.5" />}

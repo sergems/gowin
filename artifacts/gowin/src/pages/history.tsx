@@ -1,5 +1,5 @@
-import { useState, useEffect, useRef } from "react";
-import { useGetMyBets } from "@workspace/api-client-react";
+import { useState, useMemo } from "react";
+import { useGetMyBets, getGetMyBetsQueryKey } from "@workspace/api-client-react";
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { fmtUTCDateTimeShort } from "@/lib/formatUTC";
@@ -12,6 +12,7 @@ import { useSiteSettings } from "@/contexts/SiteSettingsContext";
 import { useBetSlip } from "@/contexts/BetSlipContext";
 import { CashOutButton } from "@/components/CashOutButton";
 import { useAuth } from "@/contexts/AuthContext";
+import { useLiveSocketContext } from "@/contexts/LiveSocketContext";
 
 const STATUS_STYLES: Record<string, string> = {
   pending:    "bg-yellow-500/20 text-yellow-400 border-yellow-500/30",
@@ -84,40 +85,40 @@ function LotteryTicketCard({ ticket, isOpen, onToggle, formatCurrencyFn }: {
   formatCurrencyFn: (amount: number) => string;
 }) {
   const { currency, exchangeRate } = useSiteSettings();
-  const color = ticket.game?.color ?? "#8b5cf6";
+  const color = ticket.game?.color ?? "hsl(var(--primary))";
   const winSet = new Set(ticket.draw?.winningNumbers ?? []);
   const bonusWinSet = new Set(ticket.draw?.bonusNumbers ?? []);
   const drawSettled = ticket.draw?.status === "settled";
   const potentialWin = ticket.potentialWin ? parseFloat(ticket.potentialWin) : null;
 
   const borderColor =
-    ticket.status === "won"  ? "border-violet-500/40" :
+    ticket.status === "won"  ? "border-sky-400/40" :
     ticket.status === "lost" ? "border-destructive/30" :
-                               "border-violet-500/20";
+                               "border-sky-400/20";
 
   return (
     <div className={`rounded-xl border bg-card overflow-hidden transition-colors ${borderColor}`}>
       {/* Violet top accent strip */}
-      <div className="h-0.5 w-full" style={{ background: `linear-gradient(90deg, #8b5cf6, #a78bfa)` }} />
+      <div className="h-0.5 w-full" style={{ background: `linear-gradient(90deg, hsl(var(--primary)), hsl(var(--primary) / 0.55))` }} />
 
-      <div
-        role="button"
-        tabIndex={0}
+      <button
+        type="button"
         onClick={onToggle}
-        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onToggle(); } }}
+        aria-expanded={isOpen}
+        aria-label={`${ticket.game?.name ?? "Lottery"} #${ticket.id}`}
         className="w-full p-3.5 hover:bg-accent/20 transition-colors text-left cursor-pointer"
       >
         {/* Row 1: title + amount */}
         <div className="flex items-start justify-between gap-3 mb-2">
           <span className="font-semibold text-sm leading-snug flex items-center gap-1.5">
-            <Ticket className="w-3.5 h-3.5 text-violet-400 shrink-0" />
+            <Ticket className="w-3.5 h-3.5 text-sky-400 shrink-0" />
             {ticket.game?.emoji && <span>{ticket.game.emoji}</span>}
             {ticket.game?.name ?? "Lottery"}
             <span className="text-muted-foreground font-normal">· #{ticket.id}</span>
           </span>
           <div className="text-right shrink-0">
             <div className="text-[10px] text-muted-foreground leading-none mb-0.5">Payout</div>
-            <div className={`font-black text-sm leading-none ${ticket.status === "won" ? "text-violet-400" : ""}`}>
+            <div className={`font-black text-sm leading-none ${ticket.status === "won" ? "text-sky-400" : ""}`}>
               {ticket.status === "lost"
                 ? formatCurrencyFn(0)
                 : ticket.status === "won" && ticket.prizeAmount != null
@@ -135,11 +136,11 @@ function LotteryTicketCard({ ticket, isOpen, onToggle, formatCurrencyFn }: {
             <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${STATUS_STYLES[ticket.status] ?? STATUS_STYLES.pending}`}>
               {ticket.status.toUpperCase()}
             </span>
-            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border bg-violet-500/20 text-violet-400 border-violet-500/30">
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border bg-sky-400/20 text-sky-400 border-sky-400/30">
               LOTTO
             </span>
             {ticket.code && (
-              <span className="font-mono text-[10px] font-bold tracking-widest bg-violet-500/10 text-violet-400 border border-violet-500/20 rounded px-1.5 py-0.5">
+              <span className="font-mono text-[10px] font-bold tracking-widest bg-sky-400/10 text-sky-400 border border-sky-400/20 rounded px-1.5 py-0.5">
                 {ticket.code}
               </span>
             )}
@@ -157,7 +158,7 @@ function LotteryTicketCard({ ticket, isOpen, onToggle, formatCurrencyFn }: {
           <Clock className="w-3 h-3 shrink-0" />
           {format(new Date(ticket.createdAt), "PPP 'at' p")}
         </div>
-      </div>
+      </button>
 
       <AnimatePresence initial={false}>
         {isOpen && (
@@ -369,33 +370,41 @@ export default function History() {
   const { shareBet, isSharing, replayBet } = useBetSlip();
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<"pending" | "won" | "lost" | "cashed_out">("pending");
+  const [page, setPage] = useState(1);
+  const limit = 20;
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
-  const [liveFixtures, setLiveFixtures] = useState<Map<number, LiveFixtureData>>(new Map());
+  const { fixtures: wsFixtures } = useLiveSocketContext();
   // Share feature state
   const [sharingBetId, setSharingBetId] = useState<number | null>(null);
   const [replayingBetId, setReplayingBetId] = useState<number | null>(null);
   const [sharedCode, setSharedCode] = useState<{ betId: number; code: string } | null>(null);
   const [copiedShareCode, setCopiedShareCode] = useState(false);
 
-  const { data: betsData, isLoading: betsLoading } = useGetMyBets(undefined, {
-    query: { queryKey: ["myBets", activeTab] },
+  // One paginated, server-filtered request per tab instead of fetching every bet
+  // and filtering on the client.
+  const betsParams = { status: activeTab as any, page, limit };
+  const { data: betsData, isLoading: betsLoading } = useGetMyBets(betsParams, {
+    query: { queryKey: getGetMyBetsQueryKey(betsParams) },
   });
 
-  const { data: lotteryData, isLoading: lotteryLoading } = useQuery<{ tickets: LotteryTicketItem[] }>({
-    queryKey: ["myLotteryTickets"],
-    queryFn: async () => {
+  // One request per tab (with pagination + abort on unmount), never a per-fixture fan-out.
+  const { data: lotteryData, isLoading: lotteryLoading } = useQuery<{ tickets: LotteryTicketItem[]; total: number }>({
+    queryKey: ["myLotteryTickets", activeTab, page],
+    queryFn: async ({ signal }) => {
       const token = localStorage.getItem("gowin_token");
-      const r = await fetch("/api/lottery/tickets/my?limit=200", {
-        headers: { Authorization: `Bearer ${token}` },
+      const params = new URLSearchParams({ status: activeTab, page: String(page), limit: String(limit) });
+      const r = await fetch(`/api/lottery/tickets/my?${params}`, {
+        headers: { Authorization: `Bearer ${token ?? ""}` },
+        signal,
       });
-      if (!r.ok) return { tickets: [] };
+      if (!r.ok) return { tickets: [], total: 0 };
       return r.json();
     },
-    enabled: !!user,
+    enabled: !!user && activeTab !== "cashed_out",
     staleTime: 30_000,
   });
 
-  const isLoading = betsLoading || lotteryLoading;
+  const isLoading = betsLoading || (activeTab !== "cashed_out" && lotteryLoading);
 
   const sportsBets: SportsBetItem[] = (betsData?.bets ?? [])
     .filter((b: any) => b.status === activeTab)
@@ -408,55 +417,26 @@ export default function History() {
         .filter((t) => t.status === activeTab)
         .map((t) => ({ ...t, _type: "lottery" as const }));
 
+  const totalItems = (betsData?.total ?? 0) + (activeTab !== "cashed_out" ? (lotteryData?.total ?? 0) : 0);
+  const totalPages = Math.max(1, Math.ceil(totalItems / limit));
+
   // Merge and sort by createdAt descending
   const allItems: HistoryItem[] = [...sportsBets, ...lotteryTickets].sort(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
   );
 
-  const bets = sportsBets; // keep for live polling (uses fixture ids)
-
-  const pendingFixtureIds = activeTab === "pending"
-    ? [...new Set(
-        bets.flatMap((b: any) => (b.selections ?? []).map((s: any) => s.fixture?.id).filter(Boolean))
-      )]
-    : [];
-
-  const fixtureIdsKey = pendingFixtureIds.slice().sort().join(",");
-
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  useEffect(() => {
-    if (!fixtureIdsKey) {
-      setLiveFixtures(new Map());
-      return;
-    }
-
-    async function poll() {
-      const ids = fixtureIdsKey.split(",").map(Number).filter(Boolean);
-      try {
-        const results = await Promise.all(
-          ids.map((id) =>
-            fetch(`/api/fixtures/${id}`)
-              .then((r) => (r.ok ? r.json() : null))
-              .catch(() => null),
-          ),
-        );
-        const map = new Map<number, LiveFixtureData>();
-        for (const f of results) {
-          if (f?.id != null) {
-            map.set(f.id, { status: f.status, scoreHome: f.scoreHome ?? null, scoreAway: f.scoreAway ?? null, matchMinute: f.matchMinute ?? null });
-          }
-        }
-        setLiveFixtures(map);
-      } catch { /* non-fatal */ }
-    }
-
-    poll();
-    intervalRef.current = setInterval(poll, 15_000);
-    return () => {
-      if (intervalRef.current) clearInterval(intervalRef.current);
-    };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fixtureIdsKey]);
+  // Live scores come from the shared websocket feed — no per-fixture REST polling.
+  const liveFixtures = useMemo(
+    () => new Map<number, LiveFixtureData>(
+      wsFixtures.map((f) => [f.id, {
+        status: f.status,
+        scoreHome: f.scoreHome,
+        scoreAway: f.scoreAway,
+        matchMinute: f.matchMinute,
+      }]),
+    ),
+    [wsFixtures],
+  );
 
   const toggle = (key: string) =>
     setExpanded((prev) => {
@@ -492,7 +472,7 @@ export default function History() {
         <p className="text-muted-foreground">{t("bets.desc")}</p>
       </div>
 
-      <Tabs value={activeTab} onValueChange={(v: any) => { setActiveTab(v); setExpanded(new Set()); }} className="w-full">
+      <Tabs value={activeTab} onValueChange={(v: any) => { setActiveTab(v); setPage(1); setExpanded(new Set()); }} className="w-full">
         <TabsList className="grid grid-cols-4 mb-6">
           <TabsTrigger value="pending">{t("bets.pending")}</TabsTrigger>
           <TabsTrigger value="won">{t("bets.won")}</TabsTrigger>
@@ -557,16 +537,11 @@ export default function History() {
                       : "border-border"
                   }`}
                 >
-                  <div
-                    role="button"
-                    tabIndex={0}
+                  <button
+                    type="button"
                     onClick={() => toggle(key)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        toggle(key);
-                      }
-                    }}
+                    aria-expanded={isOpen}
+                    aria-label={`${t("bets.single")} #${bet.id} — ${label}`}
                     className="w-full p-3.5 hover:bg-accent/20 transition-colors text-left cursor-pointer"
                   >
                     {/* Row 1: bet title + amount */}
@@ -613,15 +588,8 @@ export default function History() {
                           </span>
                         )}
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        {activeTab === "pending" && (
-                          <div onClick={(e) => e.stopPropagation()}>
-                            <CashOutButton betId={bet.id} stake={Number(bet.stake)} potentialWin={Number(bet.potentialWin)} />
-                          </div>
-                        )}
-                        <div className="text-muted-foreground">
-                          {isOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                        </div>
+                      <div className="text-muted-foreground shrink-0">
+                        {isOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                       </div>
                     </div>
 
@@ -630,7 +598,14 @@ export default function History() {
                       <Clock className="w-3 h-3 shrink-0" />
                       {format(new Date(bet.createdAt), "PPP 'at' p")}
                     </div>
-                  </div>
+                  </button>
+
+                  {/* Cash Out is a separate interactive control, never nested inside the header button */}
+                  {activeTab === "pending" && (
+                    <div className="px-3.5 pb-3 -mt-1 flex justify-end">
+                      <CashOutButton betId={bet.id} stake={Number(bet.stake)} potentialWin={Number(bet.potentialWin)} />
+                    </div>
+                  )}
 
                   <AnimatePresence initial={false}>
                     {isOpen && (
@@ -706,7 +681,7 @@ export default function History() {
                                           {sel.fixture?.homeTeam?.name ?? "—"} vs {sel.fixture?.awayTeam?.name ?? "—"}
                                         </div>
                                         {(sel.fixture?.league?.name || sel.fixture?.startTime) && (
-                                          <div className="text-[11px] text-muted-foreground/60 leading-tight">
+                                          <div className="text-[11px] text-muted-foreground leading-tight">
                                             {[
                                               sel.fixture?.league?.name,
                                               (sel.fixture?.displayTime ?? sel.fixture?.startTime)
@@ -716,7 +691,7 @@ export default function History() {
                                           </div>
                                         )}
                                         <div className="flex items-center gap-2 flex-wrap">
-                                          <span className="text-xs uppercase tracking-wider text-muted-foreground/70">
+                                          <span className="text-xs uppercase tracking-wider text-muted-foreground">
                                             {sel.market?.replace(/_/g, " ")}
                                           </span>
                                           {score && (
@@ -815,6 +790,20 @@ export default function History() {
           )}
         </div>
       </Tabs>
+
+      {totalPages > 1 && (
+        <nav className="flex items-center justify-center gap-3" aria-label={t("bets.title")}>
+          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
+            {t("lottery.previous")}
+          </Button>
+          <span className="text-sm text-muted-foreground">
+            {t("lottery.page_x_of_y").replace("{page}", String(page)).replace("{total}", String(totalPages))}
+          </span>
+          <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>
+            {t("lottery.next_btn")}
+          </Button>
+        </nav>
+      )}
 
       {/* Share code modal */}
       {sharedCode && (

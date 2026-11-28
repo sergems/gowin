@@ -48,6 +48,13 @@ Thumbs.db
 .cache/
 .local/
 
+# Local development environment (secrets / machine-specific config)
+backups/
+backup_*.sql
+*.err
+*.log
+.env*
+
 # Runtime-generated uploads (PDF reports etc.)
 artifacts/api-server/uploads/
 

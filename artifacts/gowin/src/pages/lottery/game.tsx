@@ -374,7 +374,7 @@ function PayoutTable({ game }: { game: LotteryGameDetail }) {
           {mainKeys.length > 0 && (
             <div>
               <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground mb-2">{t("lottery.excluding_bonus")}</p>
-              <table className="w-full text-sm">
+              <div className="overflow-x-auto"><table className="w-full min-w-[520px] text-sm">
                 <tbody className="divide-y divide-border/20">
                   {mainKeys.map((k) => {
                     const odds = cfg.excludedBonus?.[k];
@@ -387,7 +387,7 @@ function PayoutTable({ game }: { game: LotteryGameDetail }) {
                     );
                   })}
                 </tbody>
-              </table>
+              </table></div>
             </div>
           )}
 
@@ -395,7 +395,7 @@ function PayoutTable({ game }: { game: LotteryGameDetail }) {
           {game.bonusNumbersCount > 0 && mainKeys.length > 0 && (
             <div>
               <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground mb-2">{t("lottery.including_bonus")}</p>
-              <table className="w-full text-sm">
+              <div className="overflow-x-auto"><table className="w-full min-w-[520px] text-sm">
                 <tbody className="divide-y divide-border/20">
                   {mainKeys.map((k) => {
                     const odds = cfg.includedBonus?.[k];
@@ -408,7 +408,7 @@ function PayoutTable({ game }: { game: LotteryGameDetail }) {
                     );
                   })}
                 </tbody>
-              </table>
+              </table></div>
             </div>
           )}
 
@@ -416,7 +416,7 @@ function PayoutTable({ game }: { game: LotteryGameDetail }) {
           {game.bonusNumbersCount > 0 && bonusKeys.length > 0 && (
             <div>
               <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground mb-2">{t("lottery.lotto_with_bonus_ball")}</p>
-              <table className="w-full text-sm">
+              <div className="overflow-x-auto"><table className="w-full min-w-[520px] text-sm">
                 <tbody className="divide-y divide-border/20">
                   {bonusKeys.map((k) => {
                     const odds = cfg.withBonus?.[k];
@@ -429,7 +429,7 @@ function PayoutTable({ game }: { game: LotteryGameDetail }) {
                     );
                   })}
                 </tbody>
-              </table>
+              </table></div>
             </div>
           )}
 
@@ -437,14 +437,14 @@ function PayoutTable({ game }: { game: LotteryGameDetail }) {
           {game.bonusNumbersCount > 0 && game.enabledPlayTypes.includes("bonus_only") && (
             <div>
               <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground mb-2">{t("lottery.bonus_ball_label")}</p>
-              <table className="w-full text-sm">
+              <div className="overflow-x-auto"><table className="w-full min-w-[520px] text-sm">
                 <tbody className="divide-y divide-border/20">
                   <tr>
                     <td className="py-1.5 text-muted-foreground">{t("lottery.bonus_ball_only")}</td>
                     <td className="py-1.5 text-right font-semibold text-yellow-400">{fmtOdds(cfg.bonusOnly)}</td>
                   </tr>
                 </tbody>
-              </table>
+              </table></div>
             </div>
           )}
 
@@ -599,7 +599,12 @@ export default function LotteryGame() {
     if (!game) return;
     if (!isBonusOnly) {
       const pool = Array.from({ length: game.mainNumbersMax }, (_, i) => i + 1);
-      const picked = pool.sort(() => Math.random() - 0.5).slice(0, requiredMain).sort((a, b) => a - b);
+      // Fisher-Yates gives an unbiased shuffle.
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+      const picked = pool.slice(0, requiredMain).sort((a, b) => a - b);
       setSelectedMain(picked);
     }
     // Only auto-pick bonus ball for bonus_only mode

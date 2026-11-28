@@ -43,9 +43,8 @@ server.on("error", (err) => {
   process.exit(1);
 });
 
-server.listen(port, async () => {
-  logger.info({ port }, "Server listening");
-
+// Bootstrap the database/JWT state before accepting any request.
+async function bootstrap(): Promise<void> {
   // Check for a saved custom DB URL and switch to it if present
   try {
     const customUrl = await getMetaSetting(CUSTOM_DB_KEY);
@@ -113,7 +112,16 @@ server.listen(port, async () => {
       .then((r) => logger.info(r, "Lottery draw schedule: weekly refresh complete"))
       .catch((err) => logger.error({ err }, "Lottery draw schedule: weekly refresh failed"));
   }, 7 * 24 * 60 * 60 * 1000);
-});
+}
+
+bootstrap()
+  .then(() => {
+    server.listen(port, () => logger.info({ port }, "Server listening"));
+  })
+  .catch((err) => {
+    logger.error({ err }, "Startup bootstrap failed");
+    process.exit(1);
+  });
 
 // ── Result sync helper ────────────────────────────────────────────────────────
 async function runSync() {

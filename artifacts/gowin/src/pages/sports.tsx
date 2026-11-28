@@ -8,6 +8,7 @@ import { fmtUTCTime, utcDateKey, utcDateLabel } from "@/lib/formatUTC";
 import { useBetSlip } from "@/contexts/BetSlipContext";
 import { sortOdds, isHotFavorite, shortSelectionLabel } from "@/lib/sortOdds";
 import { resolveCountryFlagUrl } from "@/lib/countryFlags";
+import { useSiteSettings } from "@/contexts/SiteSettingsContext";
 import { resolveLeagueLogoUrl } from "@/lib/leagueLogoOverrides";
 
 /** Normalise tennis circuit category names into readable labels */
@@ -329,6 +330,7 @@ function LeagueBrowser({
   sportName: string;
   onSelectLeague: (id: number, name: string) => void;
 }) {
+  const { t } = useSiteSettings();
   const { data: rawLeagues = [], isLoading } = useListLeagues({ sportId });
   const leagues = rawLeagues as Array<League & { fixtureCount?: number }>;
 
@@ -363,8 +365,8 @@ function LeagueBrowser({
     return (
       <div className="flex flex-col items-center justify-center py-24 text-center">
         <Trophy className="w-12 h-12 text-muted-foreground/30 mb-4" />
-        <p className="font-bold text-lg mb-1">No leagues available</p>
-        <p className="text-muted-foreground text-sm">Try syncing fixtures from Admin → Settings.</p>
+        <p className="font-bold text-lg mb-1">{t("sports.no_leagues")}</p>
+        <p className="text-muted-foreground text-sm">{t("sports.no_leagues_desc")}</p>
       </div>
     );
   }
@@ -483,6 +485,7 @@ function LeagueBrowser({
 // ── Main page ─────────────────────────────────────────────────────────────────
 
 export default function SportsPage() {
+  const { t } = useSiteSettings();
   const search = useSearch();
   const [, navigate] = useLocation();
   const params = new URLSearchParams(search);
@@ -624,13 +627,13 @@ export default function SportsPage() {
       ) : fixtures.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-24 text-center">
           <Trophy className="w-12 h-12 text-muted-foreground/30 mb-4" />
-          <p className="font-bold text-lg mb-1">No upcoming fixtures</p>
+          <p className="font-bold text-lg mb-1">{t("sports.no_fixtures")}</p>
           <p className="text-muted-foreground text-sm">
             {selectedLeagueId
-              ? "No scheduled matches for this league."
+              ? t("sports.no_scheduled")
               : selectedSportId
-              ? "No upcoming matches for this sport. Try syncing fixtures from Admin → Settings."
-              : "Select a league from the sidebar to browse fixtures."}
+              ? t("sports.no_upcoming")
+              : t("sports.select_league")}
           </p>
         </div>
       ) : (() => {

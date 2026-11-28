@@ -60,25 +60,32 @@ router.get("/agent/dashboard", requireAgent, async (req: AuthRequest, res): Prom
 // ── GET /agent/bets — agent's bet history ─────────────────────────────────────
 router.get("/agent/bets", requireAgent, async (req: AuthRequest, res): Promise<void> => {
   const agentId = req.userId!;
-  const limit = parseInt(req.query.limit as string) || 50;
-  const offset = parseInt(req.query.offset as string) || 0;
+  const page = Math.max(parseInt(String(req.query.page ?? "1"), 10) || 1, 1);
+  const limit = Math.min(Math.max(parseInt(String(req.query.limit ?? "50"), 10) || 50, 1), 200);
+  const offset = (page - 1) * limit;
+  const where = or(eq(betsTable.agentId, agentId), eq(betsTable.userId, agentId))!;
 
   const bets = await db.select().from(betsTable)
-    .where(or(eq(betsTable.agentId, agentId), eq(betsTable.userId, agentId)))
+    .where(where)
     .orderBy(desc(betsTable.createdAt))
     .limit(limit).offset(offset);
+  const [{ count: total }] = await db.select({ count: count() }).from(betsTable).where(where);
 
   const withSelections = await Promise.all(bets.map(async (bet) => {
     const selections = await db.select().from(betSelectionsTable).where(eq(betSelectionsTable.betId, bet.id));
     return { ...bet, stake: parseFloat(bet.stake), totalOdds: parseFloat(bet.totalOdds), potentialWin: parseFloat(bet.potentialWin), selections };
   }));
 
-  res.json({ bets: withSelections });
+  res.json({ bets: withSelections, total, page, limit });
 });
 
 // ── GET /agent/vouchers — agent voucher inventory ────────────────────────────
 router.get("/agent/vouchers", requireAgent, async (req: AuthRequest, res): Promise<void> => {
   const agentId = req.userId!;
+  const page = Math.max(parseInt(String(req.query.page ?? "1"), 10) || 1, 1);
+  const limit = Math.min(Math.max(parseInt(String(req.query.limit ?? "50"), 10) || 50, 1), 200);
+  const offset = (page - 1) * limit;
+  const where = eq(vouchersTable.agentId, agentId);
 
   const vouchers = await db.select({
     id: vouchersTable.id,
@@ -89,10 +96,13 @@ router.get("/agent/vouchers", requireAgent, async (req: AuthRequest, res): Promi
     printedAt: vouchersTable.printedAt,
     createdAt: vouchersTable.createdAt,
   }).from(vouchersTable)
-    .where(eq(vouchersTable.agentId, agentId))
-    .orderBy(desc(vouchersTable.createdAt));
+    .where(where)
+    .orderBy(desc(vouchersTable.createdAt))
+    .limit(limit)
+    .offset(offset);
+  const [{ count: total }] = await db.select({ count: count() }).from(vouchersTable).where(where);
 
-  res.json({ vouchers: vouchers.map((v) => ({ ...v, value: parseFloat(v.value) })) });
+  res.json({ vouchers: vouchers.map((v) => ({ ...v, value: parseFloat(v.value) })), total, page, limit });
 });
 
 // ── POST /agent/vouchers/:id/sell ─────────────────────────────────────────────

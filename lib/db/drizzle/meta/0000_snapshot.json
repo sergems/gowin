@@ -1,4 +1,4 @@
-{
+﻿{
   "id": "46f44bd6-8d10-426c-9df1-a09d3320340f",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
@@ -1379,24 +1379,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "pawapay_payout_id": {
-          "name": "pawapay_payout_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "pawapay_status": {
-          "name": "pawapay_status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "pawapay_response": {
-          "name": "pawapay_response",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
         "clerk_id": {
           "name": "clerk_id",
           "type": "integer",
@@ -1414,6 +1396,37 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "kelpay_payout_id": {
+          "name": "kelpay_payout_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "kelpay_status": {
+          "name": "kelpay_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "kelpay_response": {
+          "name": "kelpay_response",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "kelpay_transaction_id": {
+          "name": "kelpay_transaction_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status_check_count": {
+          "name": "status_check_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
         }
       },
       "indexes": {},
@@ -1858,142 +1871,6 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.pawapay_deposits": {
-      "name": "pawapay_deposits",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "serial",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "deposit_id": {
-          "name": "deposit_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "wallet_id": {
-          "name": "wallet_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "amount": {
-          "name": "amount",
-          "type": "numeric(15, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "currency": {
-          "name": "currency",
-          "type": "varchar(3)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "phone_number": {
-          "name": "phone_number",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "operator": {
-          "name": "operator",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'PENDING'"
-        },
-        "pawapay_status": {
-          "name": "pawapay_status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "pawapay_response": {
-          "name": "pawapay_response",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "wallet_credited": {
-          "name": "wallet_credited",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "pawapay_deposits_user_id_users_id_fk": {
-          "name": "pawapay_deposits_user_id_users_id_fk",
-          "tableFrom": "pawapay_deposits",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "pawapay_deposits_wallet_id_wallets_id_fk": {
-          "name": "pawapay_deposits_wallet_id_wallets_id_fk",
-          "tableFrom": "pawapay_deposits",
-          "tableTo": "wallets",
-          "columnsFrom": [
-            "wallet_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "pawapay_deposits_deposit_id_unique": {
-          "name": "pawapay_deposits_deposit_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "deposit_id"
-          ]
-        }
-      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -2525,7 +2402,7 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "default": "'🎰'"
+          "default": "'ðŸŽ°'"
         },
         "description": {
           "name": "description",
@@ -2942,6 +2819,155 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.kelpay_deposits": {
+      "name": "kelpay_deposits",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "deposit_id": {
+          "name": "deposit_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "wallet_id": {
+          "name": "wallet_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount": {
+          "name": "amount",
+          "type": "numeric(15, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "currency": {
+          "name": "currency",
+          "type": "varchar(3)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "phone_number": {
+          "name": "phone_number",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "operator": {
+          "name": "operator",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'PENDING'"
+        },
+        "wallet_credited": {
+          "name": "wallet_credited",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "kelpay_status": {
+          "name": "kelpay_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "kelpay_response": {
+          "name": "kelpay_response",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "kelpay_transaction_id": {
+          "name": "kelpay_transaction_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status_check_count": {
+          "name": "status_check_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "kelpay_deposits_user_id_users_id_fk": {
+          "name": "kelpay_deposits_user_id_users_id_fk",
+          "tableFrom": "kelpay_deposits",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "kelpay_deposits_wallet_id_wallets_id_fk": {
+          "name": "kelpay_deposits_wallet_id_wallets_id_fk",
+          "tableFrom": "kelpay_deposits",
+          "tableTo": "wallets",
+          "columnsFrom": [
+            "wallet_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "kelpay_deposits_deposit_id_unique": {
+          "name": "kelpay_deposits_deposit_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "deposit_id"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false

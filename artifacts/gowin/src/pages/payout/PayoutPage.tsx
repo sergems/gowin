@@ -31,19 +31,19 @@ interface LotteryTicketInfo {
 interface ClaimInfo { id: number; status: string; }
 
 const STATUS_ICON: Record<string, React.ReactElement> = {
-  won:     <CheckCircle2 className="w-5 h-5 text-emerald-400" />,
+  won:     <CheckCircle2 className="w-5 h-5 text-primary" />,
   lost:    <XCircle className="w-5 h-5 text-red-400" />,
   pending: <Clock className="w-5 h-5 text-amber-400" />,
-  void:    <XCircle className="w-5 h-5 text-zinc-400" />,
+  void:    <XCircle className="w-5 h-5 text-muted-foreground" />,
 };
 const STATUS_COLOR: Record<string, string> = {
-  won: "text-emerald-400 bg-emerald-500/10 border-emerald-500/30",
+  won: "text-primary bg-primary/10 border-primary/30",
   lost: "text-red-400 bg-red-500/10 border-red-500/30",
   pending: "text-amber-400 bg-amber-500/10 border-amber-500/30",
-  void: "text-zinc-400 bg-zinc-500/10 border-zinc-500/30",
+  void: "text-muted-foreground bg-muted-foreground/10 border-muted-foreground/30",
 };
 const CLAIM_STATUS_COLOR: Record<string, string> = {
-  pending: "text-amber-400", approved: "text-blue-400", paid: "text-emerald-400", rejected: "text-red-400",
+  pending: "text-amber-400", approved: "text-blue-400", paid: "text-primary", rejected: "text-red-400",
 };
 
 // ── Number ball for lottery display ──────────────────────────────────────────
@@ -136,10 +136,10 @@ export default function PayoutPage() {
   return (
     <div className="p-4 max-w-xl mx-auto space-y-5">
       <div>
-        <h1 className="text-2xl font-bold text-white flex items-center gap-2">
-          <Banknote className="w-7 h-7 text-emerald-400" /> {t("nav.payout_desk")}
+        <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
+          <Banknote className="w-7 h-7 text-primary" /> {t("nav.payout_desk")}
         </h1>
-        <p className="text-zinc-400 text-sm mt-1">{t("payout.verify_desc")}</p>
+        <p className="text-muted-foreground text-sm mt-1">{t("payout.verify_desc")}</p>
       </div>
 
       {/* Search */}
@@ -149,12 +149,12 @@ export default function PayoutPage() {
           value={code}
           onChange={e => setCode(e.target.value.toUpperCase())}
           placeholder={t("payout.enter_code_ph")}
-          className="flex-1 bg-zinc-800 border border-zinc-600 rounded-xl px-4 py-3 text-white font-mono text-sm uppercase tracking-wider focus:outline-none focus:border-emerald-500 placeholder:normal-case placeholder:tracking-normal"
+          className="flex-1 bg-card border border-muted rounded-xl px-4 py-3 text-foreground font-mono text-sm uppercase tracking-wider focus:outline-none focus:border-primary placeholder:normal-case placeholder:tracking-normal"
         />
         <button
           type="submit"
           disabled={searching || !code.trim()}
-          className="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white px-5 py-3 rounded-xl flex items-center gap-2 text-sm font-semibold transition-colors"
+          className="bg-primary hover:bg-primary disabled:opacity-50 text-foreground px-5 py-3 rounded-xl flex items-center gap-2 text-sm font-semibold transition-colors"
         >
           <Search className="w-4 h-4" />
           {searching ? t("payout.searching") : t("payout.find")}
@@ -174,14 +174,14 @@ export default function PayoutPage() {
 
       {/* ── Sports bet result ─────────────────────────────────────────────────── */}
       {ticketType === "sports" && bet && (
-        <div className="bg-zinc-800 border border-zinc-700 rounded-2xl overflow-hidden">
+        <div className="bg-card border border-border rounded-2xl overflow-hidden">
           {/* Header strip */}
-          <div className={`flex items-center justify-between px-5 py-4 border-b border-zinc-700 ${bet.status === "won" ? "bg-emerald-900/20" : ""}`}>
+          <div className={`flex items-center justify-between px-5 py-4 border-b border-border ${bet.status === "won" ? "bg-primary/10" : ""}`}>
             <div className="flex items-center gap-3">
               {STATUS_ICON[bet.status]}
               <div>
-                <p className="font-mono text-sm font-bold text-white tracking-wider">{bet.code}</p>
-                <p className="text-xs text-zinc-400">{format(new Date(bet.createdAt), "d MMM yyyy, HH:mm")}</p>
+                <p className="font-mono text-sm font-bold text-foreground tracking-wider">{bet.code}</p>
+                <p className="text-xs text-muted-foreground">{format(new Date(bet.createdAt), "d MMM yyyy, HH:mm")}</p>
               </div>
             </div>
             <span className={`text-xs font-bold px-3 py-1 rounded-full border ${STATUS_COLOR[bet.status]}`}>
@@ -190,29 +190,29 @@ export default function PayoutPage() {
           </div>
 
           {/* Amounts */}
-          <div className="grid grid-cols-3 divide-x divide-zinc-700 border-b border-zinc-700">
+          <div className="grid grid-cols-3 divide-x divide-border border-b border-border">
             {[
-              { label: t("betslip.stake"), value: `$${bet.stake.toFixed(2)}`, color: "text-white" },
-              { label: t("bets.odds"), value: `×${bet.totalOdds.toFixed(2)}`, color: "text-zinc-300" },
-              { label: t("payout.payout_label"), value: `$${bet.potentialWin.toFixed(2)}`, color: "text-emerald-400 font-black" },
+              { label: t("betslip.stake"), value: `$${bet.stake.toFixed(2)}`, color: "text-foreground" },
+              { label: t("bets.odds"), value: `×${bet.totalOdds.toFixed(2)}`, color: "text-foreground" },
+              { label: t("payout.payout_label"), value: `$${bet.potentialWin.toFixed(2)}`, color: "text-primary font-black" },
             ].map(({ label, value, color }) => (
               <div key={label} className="px-4 py-3 text-center">
-                <p className="text-xs text-zinc-500 mb-0.5">{label}</p>
+                <p className="text-xs text-muted-foreground mb-0.5">{label}</p>
                 <p className={`text-base font-bold ${color}`}>{value}</p>
               </div>
             ))}
           </div>
 
           {/* Player */}
-          <div className="px-5 py-3 flex items-center justify-between border-b border-zinc-700/50">
-            <span className="text-xs text-zinc-500">{t("payout.player")}</span>
-            <span className="text-sm font-medium text-zinc-200">{playerName}</span>
+          <div className="px-5 py-3 flex items-center justify-between border-b border-border/50">
+            <span className="text-xs text-muted-foreground">{t("payout.player")}</span>
+            <span className="text-sm font-medium text-foreground">{playerName}</span>
           </div>
 
           {/* Selections toggle */}
           <button
             onClick={() => setShowDetails(v => !v)}
-            className="w-full flex items-center justify-between px-5 py-3 text-xs text-zinc-400 hover:bg-zinc-700/30 transition-colors border-b border-zinc-700/50"
+            className="w-full flex items-center justify-between px-5 py-3 text-xs text-muted-foreground hover:bg-accent/30 transition-colors border-b border-border/50"
           >
             <span className="flex items-center gap-1.5">
               <Receipt className="w-3.5 h-3.5" />
@@ -222,7 +222,7 @@ export default function PayoutPage() {
           </button>
 
           {showDetails && (
-            <div className="bg-zinc-900/40 border-b border-zinc-700/50 divide-y divide-zinc-700/30">
+            <div className="bg-accent/30 border-b border-border/50 divide-y divide-border/30">
               {bet.selections.map(s => {
                 const settled = s.fixtureStatus === "finished";
                 const live    = s.fixtureStatus === "live";
@@ -231,16 +231,16 @@ export default function PayoutPage() {
                   <div key={s.id} className="px-5 py-2.5">
                     {s.homeTeam && s.awayTeam && (
                       <div className="flex items-center justify-between mb-1">
-                        <p className="text-xs font-semibold text-zinc-300">{s.homeTeam} vs {s.awayTeam}</p>
+                        <p className="text-xs font-semibold text-foreground">{s.homeTeam} vs {s.awayTeam}</p>
                         <div className="flex items-center gap-1.5">
                           {settled && hasScore && (
-                            <span className="text-xs font-bold text-white bg-zinc-700 px-2 py-0.5 rounded-md">
+                            <span className="text-xs font-bold text-foreground bg-border px-2 py-0.5 rounded-md">
                               {s.scoreHome} – {s.scoreAway}
                             </span>
                           )}
                           <span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${
-                            settled ? "bg-zinc-600 text-zinc-200" :
-                            live    ? "bg-emerald-900/60 text-emerald-400" :
+                            settled ? "bg-muted text-foreground" :
+                            live    ? "bg-primary/20 text-primary" :
                             "bg-amber-900/40 text-amber-400"
                           }`}>
                             {settled ? t("payout.ft") : live ? t("payout.live_badge") : t("payout.upcoming")}
@@ -250,10 +250,10 @@ export default function PayoutPage() {
                     )}
                     <div className="flex items-center justify-between">
                       <div>
-                        <span className="text-[10px] text-zinc-500 uppercase tracking-wider">{s.market}</span>
-                        <p className="text-sm font-semibold text-white">{s.selection}</p>
+                        <span className="text-[10px] text-muted-foreground uppercase tracking-wider">{s.market}</span>
+                        <p className="text-sm font-semibold text-foreground">{s.selection}</p>
                       </div>
-                      <span className="text-sm font-bold text-emerald-400">@{Number(s.odds).toFixed(2)}</span>
+                      <span className="text-sm font-bold text-primary">@{Number(s.odds).toFixed(2)}</span>
                     </div>
                   </div>
                 );
@@ -264,7 +264,7 @@ export default function PayoutPage() {
           {/* Claim area */}
           <div className="px-5 py-4">
             {claim ? (
-              <div className={`flex items-center gap-2 text-sm font-semibold ${CLAIM_STATUS_COLOR[claim.status] ?? "text-zinc-400"}`}>
+              <div className={`flex items-center gap-2 text-sm font-semibold ${CLAIM_STATUS_COLOR[claim.status] ?? "text-muted-foreground"}`}>
                 <CheckCircle2 className="w-4 h-4" />
                 {t("payout.claim_label")} {
                   claim.status === "pending"  ? t("payout.claim_pending_desc") :
@@ -277,13 +277,13 @@ export default function PayoutPage() {
               <button
                 onClick={handleClaim}
                 disabled={claiming}
-                className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-xl py-3 font-bold text-sm transition-colors flex items-center justify-center gap-2"
+                className="w-full bg-primary hover:bg-primary disabled:opacity-50 text-foreground rounded-xl py-3 font-bold text-sm transition-colors flex items-center justify-center gap-2"
               >
                 <Banknote className="w-4 h-4" />
                 {claiming ? t("payout.processing") : `${t("payout.process_payment")} — $${bet.potentialWin.toFixed(2)}`}
               </button>
             ) : (
-              <p className="text-sm text-zinc-500 text-center">
+              <p className="text-sm text-muted-foreground text-center">
                 {bet.status === "pending" ? t("payout.pending_desc") :
                  bet.status === "lost"    ? t("payout.lost_desc") :
                  t("payout.void_desc")}
@@ -295,22 +295,22 @@ export default function PayoutPage() {
 
       {/* ── Lottery ticket result ─────────────────────────────────────────────── */}
       {ticketType === "lottery" && lotteryTicket && (
-        <div className="bg-zinc-800 border border-violet-500/30 rounded-2xl overflow-hidden">
+        <div className="bg-card border border-sky-400/30 rounded-2xl overflow-hidden">
           {/* Violet accent strip */}
           <div className="h-1 w-full" style={{ background: "linear-gradient(90deg,#8b5cf6,#a78bfa)" }} />
 
           {/* Header */}
-          <div className={`flex items-center justify-between px-5 py-4 border-b border-zinc-700 ${lotteryTicket.status === "won" ? "bg-violet-900/20" : ""}`}>
+          <div className={`flex items-center justify-between px-5 py-4 border-b border-border ${lotteryTicket.status === "won" ? "bg-sky-900/20" : ""}`}>
             <div className="flex items-center gap-3">
               {STATUS_ICON[lotteryTicket.status] ?? STATUS_ICON.pending}
               <div>
                 <div className="flex items-center gap-2">
-                  <Ticket className="w-3.5 h-3.5 text-violet-400" />
-                  <p className="text-sm font-bold text-white">{lotteryTicket.game?.emoji} {lotteryTicket.game?.name ?? "Lottery"}</p>
+                  <Ticket className="w-3.5 h-3.5 text-sky-400" />
+                  <p className="text-sm font-bold text-foreground">{lotteryTicket.game?.emoji} {lotteryTicket.game?.name ?? "Lottery"}</p>
                 </div>
                 <div className="flex items-center gap-2 mt-0.5">
-                  <p className="font-mono text-xs font-bold text-violet-300 tracking-wider">{lotteryTicket.code}</p>
-                  <span className="text-[10px] text-zinc-500">{format(new Date(lotteryTicket.createdAt), "d MMM yyyy, HH:mm")}</span>
+                  <p className="font-mono text-xs font-bold text-sky-300 tracking-wider">{lotteryTicket.code}</p>
+                  <span className="text-[10px] text-muted-foreground">{format(new Date(lotteryTicket.createdAt), "d MMM yyyy, HH:mm")}</span>
                 </div>
               </div>
             </div>
@@ -318,15 +318,15 @@ export default function PayoutPage() {
               <span className={`text-xs font-bold px-3 py-1 rounded-full border ${STATUS_COLOR[lotteryTicket.status] ?? STATUS_COLOR.pending}`}>
                 {(STATUS_LABEL[lotteryTicket.status] ?? lotteryTicket.status).toUpperCase()}
               </span>
-              <span className="text-[10px] font-bold bg-violet-500/20 text-violet-400 border border-violet-500/30 px-2 py-0.5 rounded-full">LOTTO</span>
+              <span className="text-[10px] font-bold bg-sky-400/20 text-sky-400 border border-sky-400/30 px-2 py-0.5 rounded-full">LOTTO</span>
             </div>
           </div>
 
           {/* Amounts */}
-          <div className="grid grid-cols-3 divide-x divide-zinc-700 border-b border-zinc-700">
+          <div className="grid grid-cols-3 divide-x divide-border border-b border-border">
             {[
-              { label: "Stake", value: `$${lotteryTicket.stake.toFixed(2)}`, color: "text-white" },
-              { label: "Odds", value: lotteryTicket.odds ?? "—", color: "text-zinc-300" },
+              { label: "Stake", value: `$${lotteryTicket.stake.toFixed(2)}`, color: "text-foreground" },
+              { label: "Odds", value: lotteryTicket.odds ?? "—", color: "text-foreground" },
               {
                 label: "Payout",
                 value: lotteryTicket.status === "lost"
@@ -336,26 +336,26 @@ export default function PayoutPage() {
                   : lotteryTicket.potentialWin != null
                   ? `$${lotteryTicket.potentialWin.toFixed(2)}`
                   : "—",
-                color: "text-violet-400 font-black",
+                color: "text-sky-400 font-black",
               },
             ].map(({ label, value, color }) => (
               <div key={label} className="px-4 py-3 text-center">
-                <p className="text-xs text-zinc-500 mb-0.5">{label}</p>
+                <p className="text-xs text-muted-foreground mb-0.5">{label}</p>
                 <p className={`text-base font-bold ${color}`}>{value}</p>
               </div>
             ))}
           </div>
 
           {/* Player */}
-          <div className="px-5 py-3 flex items-center justify-between border-b border-zinc-700/50">
-            <span className="text-xs text-zinc-500">{t("payout.player")}</span>
-            <span className="text-sm font-medium text-zinc-200">{playerName}</span>
+          <div className="px-5 py-3 flex items-center justify-between border-b border-border/50">
+            <span className="text-xs text-muted-foreground">{t("payout.player")}</span>
+            <span className="text-sm font-medium text-foreground">{playerName}</span>
           </div>
 
           {/* Numbers toggle */}
           <button
             onClick={() => setShowDetails(v => !v)}
-            className="w-full flex items-center justify-between px-5 py-3 text-xs text-zinc-400 hover:bg-zinc-700/30 transition-colors border-b border-zinc-700/50"
+            className="w-full flex items-center justify-between px-5 py-3 text-xs text-muted-foreground hover:bg-accent/30 transition-colors border-b border-border/50"
           >
             <span className="flex items-center gap-1.5">
               <Receipt className="w-3.5 h-3.5" />
@@ -365,10 +365,10 @@ export default function PayoutPage() {
           </button>
 
           {showDetails && (
-            <div className="bg-zinc-900/40 border-b border-zinc-700/50 px-5 py-4 space-y-3">
+            <div className="bg-accent/30 border-b border-border/50 px-5 py-4 space-y-3">
               {/* Player's numbers */}
               <div>
-                <p className="text-[10px] text-zinc-500 uppercase tracking-wider mb-2">Your numbers</p>
+                <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-2">Your numbers</p>
                 <div className="flex flex-wrap gap-1.5 items-center">
                   {lotteryTicket.numbers.map(n => {
                     const winSet = new Set(lotteryTicket.draw?.winningNumbers ?? []);
@@ -379,7 +379,7 @@ export default function PayoutPage() {
                   })}
                   {lotteryTicket.bonusNumbers.length > 0 && (
                     <>
-                      <span className="text-zinc-500 text-xs mx-0.5">+</span>
+                      <span className="text-muted-foreground text-xs mx-0.5">+</span>
                       {lotteryTicket.bonusNumbers.map(n => {
                         const bonusWinSet = new Set(lotteryTicket.draw?.bonusNumbers ?? []);
                         const drawSettled = lotteryTicket.draw?.status === "settled";
@@ -395,14 +395,14 @@ export default function PayoutPage() {
               {/* Winning numbers if draw settled */}
               {lotteryTicket.draw?.status === "settled" && lotteryTicket.draw.winningNumbers.length > 0 && (
                 <div>
-                  <p className="text-[10px] text-zinc-500 uppercase tracking-wider mb-2">Winning numbers</p>
+                  <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-2">Winning numbers</p>
                   <div className="flex flex-wrap gap-1.5 items-center">
                     {lotteryTicket.draw.winningNumbers.map(n => (
                       <NumberBall key={n} n={n} matched={lotteryTicket.numbers.includes(n)} color={lotteryTicket.game?.color ?? "#8b5cf6"} />
                     ))}
                     {lotteryTicket.draw.bonusNumbers.length > 0 && (
                       <>
-                        <span className="text-zinc-500 text-xs mx-0.5">+</span>
+                        <span className="text-muted-foreground text-xs mx-0.5">+</span>
                         {lotteryTicket.draw.bonusNumbers.map(n => (
                           <NumberBall key={`b${n}`} n={n} matched={lotteryTicket.bonusNumbers.includes(n)} color="#f59e0b" />
                         ))}
@@ -414,7 +414,7 @@ export default function PayoutPage() {
 
               {/* Draw date if pending */}
               {lotteryTicket.draw && lotteryTicket.draw.status !== "settled" && (
-                <p className="text-xs text-zinc-400">
+                <p className="text-xs text-muted-foreground">
                   Draw: {format(new Date(lotteryTicket.draw.drawDate), "d MMM yyyy, HH:mm")}
                 </p>
               )}
@@ -424,7 +424,7 @@ export default function PayoutPage() {
           {/* Claim area */}
           <div className="px-5 py-4">
             {claim ? (
-              <div className={`flex items-center gap-2 text-sm font-semibold ${CLAIM_STATUS_COLOR[claim.status] ?? "text-zinc-400"}`}>
+              <div className={`flex items-center gap-2 text-sm font-semibold ${CLAIM_STATUS_COLOR[claim.status] ?? "text-muted-foreground"}`}>
                 <CheckCircle2 className="w-4 h-4" />
                 {t("payout.claim_label")} {
                   claim.status === "pending"  ? t("payout.claim_pending_desc") :
@@ -437,13 +437,13 @@ export default function PayoutPage() {
               <button
                 onClick={handleClaim}
                 disabled={claiming}
-                className="w-full bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-white rounded-xl py-3 font-bold text-sm transition-colors flex items-center justify-center gap-2"
+                className="w-full bg-sky-600 hover:bg-sky-400 disabled:opacity-50 text-foreground rounded-xl py-3 font-bold text-sm transition-colors flex items-center justify-center gap-2"
               >
                 <Banknote className="w-4 h-4" />
                 {claiming ? t("payout.processing") : `${t("payout.process_payment")} — $${(lotteryTicket.prizeAmount ?? lotteryTicket.potentialWin ?? 0).toFixed(2)}`}
               </button>
             ) : (
-              <p className="text-sm text-zinc-500 text-center">
+              <p className="text-sm text-muted-foreground text-center">
                 {lotteryTicket.status === "pending"
                   ? "Awaiting draw result — ticket cannot be paid out yet."
                   : "This lottery ticket did not win."}

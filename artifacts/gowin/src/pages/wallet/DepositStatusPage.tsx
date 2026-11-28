@@ -1,5 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRoute, useLocation } from "wouter";
+import { useQueryClient } from "@tanstack/react-query";
+import { getGetMyWalletQueryKey } from "@workspace/api-client-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
 import { Card, CardContent } from "@/components/ui/card";
@@ -23,34 +25,43 @@ export default function DepositStatusPage() {
   const { token } = useAuth();
   const { formatCurrency, t } = useSiteSettings();
   const [, navigate] = useLocation();
+  const queryClient = useQueryClient();
 
   const depositId = params?.depositId;
   const [deposit, setDeposit] = useState<DepositState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [polling, setPolling] = useState(true);
-  const [pollCount, setPollCount] = useState(0);
+  // Responses can arrive out of order — ignore anything except the newest request.
+  const requestSeq = useRef(0);
 
   const fetchStatus = async () => {
     if (!depositId || !token) return;
+    const seq = ++requestSeq.current;
     try {
-      const res = await fetch(`/api/pawapay/deposits/${depositId}`, {
+      const res = await fetch(`/api/kelpay/deposits/${depositId}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await res.json();
+      if (seq !== requestSeq.current) return;
       if (!res.ok) {
-        setError(data.error ?? "Deposit not found");
+        setError(data.error ?? t("deposit.not_found"));
         setPolling(false);
         return;
       }
       setDeposit(data);
-      if (data.status === "COMPLETED" || data.status === "FAILED") {
+      if (data.status === "COMPLETED" || data.status === "FAILED" || data.status === "DUPLICATE_IGNORED") {
         setPolling(false);
       }
-    } catch {
-      setError("Unable to check payment status");
+      if (data.status === "COMPLETED") {
+        queryClient.invalidateQueries({ queryKey: getGetMyWalletQueryKey() });
+        queryClient.invalidateQueries({ queryKey: ["/api/wallet"] });
+      }
+    } catch (err) {
+      if (seq !== requestSeq.current) return;
+      console.error("Failed to check deposit status", err);
+      setError(t("deposit.status_unavailable"));
       setPolling(false);
     }
-    setPollCount((c) => c + 1);
   };
 
   useEffect(() => {
@@ -73,7 +84,8 @@ export default function DepositStatusPage() {
 
   const status = deposit?.status ?? "PENDING";
   const isComplete = status === "COMPLETED";
-  const isFailed = status === "FAILED";
+  const isDuplicate = status === "DUPLICATE_IGNORED";
+  const isFailed = status === "FAILED" || isDuplicate;
   const isPending = !isComplete && !isFailed;
 
   return (
@@ -117,8 +129,8 @@ export default function DepositStatusPage() {
                 <XCircle className="w-10 h-10 text-destructive" />
               </div>
               <div>
-                <h2 className="text-2xl font-bold mb-1">{t("deposit.failed_title")}</h2>
-                <p className="text-muted-foreground text-sm">{t("deposit.failed_desc")}</p>
+                <h2 className="text-2xl font-bold mb-1">{t(isDuplicate ? "deposit.duplicate_title" : "deposit.failed_title")}</h2>
+                <p className="text-muted-foreground text-sm">{t(isDuplicate ? "deposit.duplicate_desc" : "deposit.failed_desc")}</p>
               </div>
             </>
           )}
@@ -135,7 +147,7 @@ export default function DepositStatusPage() {
               {deposit.phoneNumber && (
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">{t("deposit.phone")}</span>
-                  <span className="font-mono">{deposit.phoneNumber}</span>
+                  <span className="font-mono break-all text-right truncate max-w-[180px]" title={deposit.phoneNumber}>{deposit.phoneNumber}</span>
                 </div>
               )}
               {deposit.operator && (
@@ -171,9 +183,13 @@ export default function DepositStatusPage() {
               </Link>
             )}
             {isFailed && (
-              <Link href="/wallet" className="flex-1">
-                <Button variant="outline" className="w-full">{t("deposit.try_again")}</Button>
-              </Link>
+              <Button
+                variant="outline"
+                className="flex-1"
+                onClick={() => navigate("/wallet?tab=mobile")}
+              >
+                {t("deposit.try_again")}
+              </Button>
             )}
           </div>
         </CardContent>

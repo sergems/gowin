@@ -5,6 +5,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { StatusBadge } from "@/components/StatusBadge";
 import { format } from "date-fns";
 import {
   Clock, CheckCircle2, XCircle, Banknote, ChevronRight,
@@ -26,8 +27,8 @@ interface Withdrawal {
   operator: string | null;
   status: "pending" | "approved" | "rejected" | "paid" | "processing" | "completed" | "failed";
   adminNote: string | null;
-  pawapayPayoutId: string | null;
-  pawapayStatus: string | null;
+  kelpayPayoutId: string | null;
+  kelpayStatus: string | null;
   createdAt: string;
   updatedAt: string;
   user: {
@@ -105,26 +106,6 @@ function AgingBadge({ createdAt }: { createdAt: string }) {
   );
 }
 
-const STATUS_CONFIG: Record<string, { label: string; color: string; Icon: any }> = {
-  pending:    { label: "Pending",    color: "bg-amber-500/15 text-amber-500 border-amber-500/30",       Icon: Clock },
-  approved:   { label: "Approved",   color: "bg-blue-500/15 text-blue-500 border-blue-500/30",          Icon: CheckCircle2 },
-  rejected:   { label: "Rejected",   color: "bg-destructive/15 text-destructive border-destructive/30", Icon: XCircle },
-  paid:       { label: "Paid",       color: "bg-primary/15 text-primary border-primary/30",             Icon: Banknote },
-  processing: { label: "Processing", color: "bg-violet-500/15 text-violet-500 border-violet-500/30",   Icon: Loader2 },
-  completed:  { label: "Completed",  color: "bg-primary/15 text-primary border-primary/30",             Icon: CheckCircle2 },
-  failed:     { label: "Failed",     color: "bg-destructive/15 text-destructive border-destructive/30", Icon: XCircle },
-};
-
-function StatusBadge({ status }: { status: string }) {
-  const cfg = STATUS_CONFIG[status] ?? STATUS_CONFIG.pending;
-  const Icon = cfg.Icon;
-  return (
-    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border ${cfg.color}`}>
-      <Icon className={`w-3 h-3 ${status === "processing" ? "animate-spin" : ""}`} /> {cfg.label}
-    </span>
-  );
-}
-
 function EmptyState({ message }: { message: string }) {
   return (
     <div className="py-16 text-center border border-dashed border-border rounded-xl">
@@ -170,25 +151,39 @@ export default function AdminWithdrawals() {
       if (!res.ok) throw new Error(d.error);
       return d;
     },
-    refetchInterval: activeTab === "processing" ? POLL_INTERVAL_MS : false,
+    // Payout statuses are refreshed by the single coalesced poller below.
+    refetchInterval: false,
   });
 
-  // Auto-poll PawaPay status for each processing item every 10s
+  // Keep one stable poller for the whole tab. The interval must not be recreated
+  // whenever the list changes, and overlapping requests are skipped.
+  const dataRef = useRef<Withdrawal[]>([]);
+  dataRef.current = data ?? [];
+  const inFlightRef = useRef(false);
+
   const pollProcessingItems = useCallback(async () => {
-    const processingItems = (data ?? []).filter(
-      (w) => w.status === "processing" && w.pawapayPayoutId
+    if (inFlightRef.current) return;
+    const processingItems = dataRef.current.filter(
+      (w) => w.status === "processing" && w.kelpayPayoutId
     );
     if (processingItems.length === 0) return;
-
-    await Promise.allSettled(
-      processingItems.map((w) =>
-        fetch(`/api/admin/withdrawals/${w.id}/payout-status`, {
-          headers: { Authorization: `Bearer ${token}` },
-        })
-      )
-    );
-    queryClient.invalidateQueries({ queryKey: ["/api/admin/withdrawals"] });
-  }, [data, token, queryClient]);
+    inFlightRef.current = true;
+    try {
+      const results = await Promise.allSettled(
+        processingItems.map((w) =>
+          fetch(`/api/admin/withdrawals/${w.id}/payout-status`, {
+            headers: { Authorization: `Bearer ${token}` },
+          })
+        )
+      );
+      for (const result of results) {
+        if (result.status === "rejected") console.error("Kelpay payout status poll failed", result.reason);
+      }
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/withdrawals"] });
+    } finally {
+      inFlightRef.current = false;
+    }
+  }, [token, queryClient]);
 
   // Set up auto-polling when on processing tab
   useEffect(() => {
@@ -215,7 +210,7 @@ export default function AdminWithdrawals() {
       if (pollingRef.current) clearInterval(pollingRef.current);
       if (countdownRef.current) clearInterval(countdownRef.current);
     };
-  }, [activeTab, pollProcessingItems]);
+  }, [activeTab]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const updateWithdrawal = useMutation({
     mutationFn: async ({ id, status, adminNote }: { id: number; status: string; adminNote?: string }) => {
@@ -231,9 +226,9 @@ export default function AdminWithdrawals() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/admin/withdrawals"] }),
   });
 
-  const sendPawapayPayout = useMutation({
+  const sendKelpayPayout = useMutation({
     mutationFn: async (id: number) => {
-      const res = await fetch(`/api/admin/withdrawals/${id}/pawapay-payout`, {
+      const res = await fetch(`/api/admin/withdrawals/${id}/kelpay-payout`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({}),
@@ -282,7 +277,7 @@ export default function AdminWithdrawals() {
         <ChevronRight className="w-4 h-4" />
         <span className="flex items-center gap-1.5"><CheckCircle2 className="w-4 h-4 text-blue-500" /> {t("admin.withdrawals.approve")}</span>
         <ChevronRight className="w-4 h-4" />
-        <span className="flex items-center gap-1.5"><Smartphone className="w-4 h-4 text-violet-400" /> {t("admin.withdrawals.send_pawapay")}</span>
+        <span className="flex items-center gap-1.5"><Smartphone className="w-4 h-4 text-sky-400" /> {t("admin.withdrawals.send_kelpay")}</span>
         <ChevronRight className="w-4 h-4" />
         <span className="flex items-center gap-1.5"><CheckCircle2 className="w-4 h-4 text-primary" /> {t("admin.withdrawals.tab_completed")}</span>
       </div>
@@ -311,9 +306,9 @@ export default function AdminWithdrawals() {
 
       {/* Auto-poll indicator */}
       {activeTab === "processing" && (
-        <div className="flex items-center gap-2 px-4 py-2.5 rounded-lg border border-violet-500/30 bg-violet-500/5 text-sm">
-          <Wifi className="w-4 h-4 text-violet-400 animate-pulse" />
-          <span className="text-violet-300 font-medium">{t("admin.withdrawals.live_polling")}</span>
+        <div className="flex items-center gap-2 px-4 py-2.5 rounded-lg border border-sky-400/30 bg-sky-400/5 text-sm">
+          <Wifi className="w-4 h-4 text-sky-400 animate-pulse" />
+          <span className="text-sky-300 font-medium">{t("admin.withdrawals.live_polling")}</span>
           <span className="text-muted-foreground ml-auto text-xs">{t("admin.withdrawals.next_check").replace("{n}", String(countdown))}</span>
         </div>
       )}
@@ -331,7 +326,7 @@ export default function AdminWithdrawals() {
             const isPending = w.status === "pending";
             const isApproved = w.status === "approved";
             const isProcessing = w.status === "processing";
-            const isThisPaying = payingId === w.id && sendPawapayPayout.isPending;
+            const isThisPaying = payingId === w.id && sendKelpayPayout.isPending;
             const tier = isProcessing ? getAgingTier(w.createdAt) : null;
 
             return (
@@ -354,14 +349,14 @@ export default function AdminWithdrawals() {
                           <span className="text-xs font-mono text-muted-foreground">#{w.user.publicId}</span>
                         )}
                         <StatusBadge status={w.status} />
-                        {w.pawapayStatus && (
+                        {w.kelpayStatus && (
                           <span className="text-xs font-mono text-muted-foreground border border-border px-1.5 py-0.5 rounded">
-                            PP: {w.pawapayStatus}
+                            Kelpay: {w.kelpayStatus}
                           </span>
                         )}
                         {isProcessing && <AgingBadge createdAt={w.createdAt} />}
                       </div>
-                      <p className="text-xs text-muted-foreground mt-1 font-mono">{w.phoneNumber ?? w.bankDetails}</p>
+                      <p className="text-xs text-muted-foreground mt-1 font-mono break-all max-w-full truncate" title={w.phoneNumber ?? w.bankDetails ?? ""}>{w.phoneNumber ?? w.bankDetails}</p>
                       {w.operator && (
                         <p className="text-xs text-muted-foreground">{w.operator.replace(/_/g, " ")}</p>
                       )}
@@ -405,18 +400,18 @@ export default function AdminWithdrawals() {
                       )}
                       <Button
                         size="sm"
-                        onClick={() => { setPayingId(w.id); sendPawapayPayout.mutate(w.id); }}
+                        onClick={() => { setPayingId(w.id); sendKelpayPayout.mutate(w.id); }}
                         disabled={isThisPaying || !w.operator}
-                        className="bg-violet-600 hover:bg-violet-700 text-white"
+                        className="bg-sky-600 hover:bg-sky-500 text-white"
                         title={!w.operator ? "No operator set on this withdrawal" : ""}
                       >
                         {isThisPaying
                           ? <><Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> {t("admin.withdrawals.sending")}</>
-                          : <><Send className="w-3.5 h-3.5 mr-1.5" /> {t("admin.withdrawals.send_pawapay")}</>}
+                          : <><Send className="w-3.5 h-3.5 mr-1.5" /> {t("admin.withdrawals.send_kelpay")}</>}
                       </Button>
                       <Button size="sm" variant="outline" onClick={() => handleAction(w.id, "paid")}
                         disabled={updateWithdrawal.isPending}
-                        title="Mark as manually paid (no PawaPay)">
+                        title="Mark as manually paid (no Kelpay)">
                         <Banknote className="w-3.5 h-3.5 mr-1.5" /> {t("admin.withdrawals.mark_manual")}
                       </Button>
                     </>
@@ -424,7 +419,7 @@ export default function AdminWithdrawals() {
 
                   {isProcessing && (
                     <p className="text-xs text-muted-foreground flex items-center gap-1.5">
-                      <Wifi className="w-3 h-3 text-violet-400" />
+                      <Wifi className="w-3 h-3 text-sky-400" />
                       {t("admin.withdrawals.auto_update").replace("{n}", String(POLL_INTERVAL_MS / 1000))}
                     </p>
                   )}

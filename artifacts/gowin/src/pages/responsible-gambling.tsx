@@ -18,9 +18,9 @@ export default function ResponsibleGambling() {
           </Link>
           <div className="flex items-center gap-2 flex-1">
             <ShieldCheck className="w-5 h-5 text-primary" />
-            <h1 className="text-lg font-bold tracking-tight">
+            <span className="text-lg font-bold tracking-tight">
               {fr ? "Jeu Responsable" : "Responsible Gambling"}
-            </h1>
+            </span>
           </div>
         </div>
       </div>
@@ -29,9 +29,9 @@ export default function ResponsibleGambling() {
 
         {/* Intro */}
         <div>
-          <h2 className="text-3xl font-black tracking-tight mb-4">
+          <h1 className="text-3xl font-black tracking-tight mb-4">
             {fr ? "Jeu Responsable" : "Responsible Gambling"}
-          </h2>
+          </h1>
           <p className="text-muted-foreground leading-relaxed">
             {fr
               ? "Go Win RDC s'engage à offrir un environnement de jeu sûr, équitable et responsable. Les paris doivent rester un loisir agréable. Nous mettons à votre disposition des outils et des ressources pour vous aider à garder le contrôle."
@@ -384,7 +384,7 @@ export default function ResponsibleGambling() {
         </div>
 
         {/* Footer */}
-        <div className="border-t border-border pt-8 text-center text-xs text-muted-foreground/60 space-y-2">
+        <div className="border-t border-border pt-8 text-center text-xs text-muted-foreground space-y-2">
           <p>© {YEAR} Go Win RDC. {t("footer.rights")}</p>
           <div className="flex items-center justify-center gap-4 flex-wrap">
             <Link href="/privacy" className="hover:text-foreground transition-colors">{t("footer.privacy")}</Link>

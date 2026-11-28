@@ -91,7 +91,7 @@ export default function BranchPerformancePage() {
   const kpiCards = perf ? [
     { label: "Total Stake", value: formatCurrency(perf.kpis.totalStake), sub: `${perf.kpis.totalBets} bets`, icon: DollarSign, color: "text-emerald-400", bg: "bg-emerald-500/10 border-emerald-500/20" },
     { label: "Today's Revenue", value: formatCurrency(perf.kpis.dailyRevenue), sub: `${perf.kpis.dailyBets} bets today`, icon: TrendingUp, color: "text-sky-400", bg: "bg-sky-500/10 border-sky-500/20" },
-    { label: "Monthly Revenue", value: formatCurrency(perf.kpis.monthlyRevenue), sub: `${perf.kpis.monthlyBets} bets this month`, icon: Activity, color: "text-violet-400", bg: "bg-violet-500/10 border-violet-500/20" },
+    { label: "Monthly Revenue", value: formatCurrency(perf.kpis.monthlyRevenue), sub: `${perf.kpis.monthlyBets} bets this month`, icon: Activity, color: "text-sky-400", bg: "bg-sky-400/10 border-sky-400/20" },
     { label: "Pending Payouts", value: formatCurrency(perf.kpis.pendingPayouts), sub: `${perf.kpis.wonBets} winning bets`, icon: Trophy, color: "text-yellow-400", bg: "bg-yellow-500/10 border-yellow-500/20" },
     { label: "Agents", value: `${perf.kpis.activeAgents} / ${perf.kpis.totalAgents}`, sub: "active / total", icon: Users, color: "text-blue-400", bg: "bg-blue-500/10 border-blue-500/20" },
     { label: "Vouchers Sold", value: String(perf.kpis.voucherSales), sub: formatCurrency(perf.kpis.voucherSalesValue) + " total value", icon: Ticket, color: "text-orange-400", bg: "bg-orange-500/10 border-orange-500/20" },

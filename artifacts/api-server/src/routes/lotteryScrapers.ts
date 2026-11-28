@@ -227,8 +227,7 @@ router.post("/admin/lottery/games/:gameId/manual-result", requireAdmin, async (r
       winners: result.winners,
     });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    res.status(500).json({ error: msg });
+    res.status(500).json({ error: "Failed to process lottery draw" });
   }
 });
 

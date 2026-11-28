@@ -16,6 +16,12 @@ import {
   AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import {
+  Dialog, DialogContent, DialogHeader, DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Sheet, SheetContent,
+} from "@/components/ui/sheet";
+import {
   Activity, LayoutDashboard, History, Wallet, Trophy, LogOut, Users, Settings, X,
   ArrowLeftRight, Ticket, UserCircle, AlertTriangle, Banknote, SlidersHorizontal,
   PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, ChevronDown, ChevronRight, Globe, Shield, CheckCircle2,
@@ -85,15 +91,27 @@ function NotificationBell() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/notifications"] }),
   });
 
+  // Opening the panel must NOT clear unread state — the user has not read the
+  // notifications yet. Mark read only on an explicit action or on close.
+  function closePanel() {
+    setOpen(false);
+    if ((data?.unreadCount ?? 0) > 0 && !markAllRead.isPending) markAllRead.mutate();
+  }
+
   useEffect(() => {
     if (!open) return;
-    if ((data?.unreadCount ?? 0) > 0) markAllRead.mutate();
     const handler = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+      if (ref.current && !ref.current.contains(e.target as Node)) closePanel();
     };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") closePanel(); };
     document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [open]);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", handler);
+      document.removeEventListener("keydown", onKey);
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, data?.unreadCount, markAllRead.isPending]);
 
   const unreadCount = data?.unreadCount ?? 0;
   const notifications = data?.notifications ?? [];
@@ -130,9 +148,11 @@ function NotificationBell() {
     <>
     <div className="relative" ref={ref}>
       <button
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => (open ? closePanel() : setOpen(true))}
         className="relative p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
-        title="Notifications"
+        title={t("shell.notifications")}
+        aria-label={t("shell.notifications")}
+        aria-expanded={open}
       >
         <Bell className="w-5 h-5" />
         {unreadCount > 0 && (
@@ -167,7 +187,7 @@ function NotificationBell() {
                       {n.title}
                     </p>
                     <p className="text-xs text-muted-foreground mt-0.5 leading-snug line-clamp-2">{n.message}</p>
-                    <p className="text-[10px] text-muted-foreground/50 mt-1">{relTime(n.createdAt)}</p>
+                    <p className="text-[10px] text-muted-foreground mt-1">{relTime(n.createdAt)}</p>
                   </div>
                   {!n.read && <span className="w-2 h-2 rounded-full bg-primary mt-1.5 shrink-0 animate-pulse" />}
                 </div>
@@ -179,7 +199,7 @@ function NotificationBell() {
               <Link href="/wallet" onClick={() => setOpen(false)} className="text-xs text-primary hover:underline">
                 {t("shell.view_wallet")}
               </Link>
-              <span className="text-xs text-muted-foreground/50">{notifications.length} total</span>
+              <span className="text-xs text-muted-foreground">{notifications.length} total</span>
             </div>
           )}
         </div>
@@ -199,6 +219,7 @@ function NotificationBell() {
           </div>
           <button
             onClick={(e) => { e.stopPropagation(); setToast(null); }}
+            aria-label={t("common.close")}
             className="text-muted-foreground hover:text-foreground p-0.5 shrink-0"
           >
             <X className="w-3.5 h-3.5" />
@@ -416,20 +437,20 @@ export function Shell({ children }: { children: ReactNode }) {
                     </button>
 
                     {!footballData ? (
-                      <div className="px-3 py-2 text-xs text-muted-foreground/60">Loading…</div>
+                      <div className="px-3 py-2 text-xs text-muted-foreground">{t("common.loading")}</div>
                     ) : (
                       <>
                         {footballData.featured.length > 0 && (
                           <div>
-                            <div className="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/60">
-                              🏅 UEFA Competitions
+                            <div className="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                              🏅 {t("shell.uefa_competitions")}
                             </div>
                             {footballData.featured.map((lg) => (
                               <button key={lg.id} onClick={() => selectLeague(lg.id, lg.name)}
                                 className="w-full flex items-center gap-2 px-3 py-1.5 rounded-md text-xs text-muted-foreground hover:bg-accent/30 hover:text-foreground transition-colors">
                                 <LeagueLogo src={lg.logo} alt={lg.name} />
                                 <span className="flex-1 text-left truncate">{lg.name}</span>
-                                {lg.fixtureCount > 0 && <span className="text-[10px] text-muted-foreground/50 shrink-0">{lg.fixtureCount}</span>}
+                                {lg.fixtureCount > 0 && <span className="text-[10px] text-muted-foreground shrink-0">{lg.fixtureCount}</span>}
                               </button>
                             ))}
                           </div>
@@ -455,18 +476,18 @@ export function Shell({ children }: { children: ReactNode }) {
                           return (
                             <div>
                               <button onClick={() => setPopularOpen((v) => !v)}
-                                className="w-full flex items-center gap-2 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/60 hover:text-muted-foreground transition-colors">
+                                className="w-full flex items-center gap-2 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground hover:text-muted-foreground transition-colors">
                                 <span className="text-[10px] shrink-0">⭐</span>
-                                <span className="flex-1 text-left">Popular Countries</span>
+                                <span className="flex-1 text-left">{t("shell.popular_countries")}</span>
                                 {popularOpen ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
                               </button>
                               {popularOpen && items.map((item) =>
                                 item.kind === "international" ? (
                                   <div key="international">
                                     <button onClick={() => setIntlOpen((v) => !v)}
-                                      className="w-full flex items-center gap-2 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/60 hover:text-muted-foreground transition-colors pl-5">
+                                      className="w-full flex items-center gap-2 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground hover:text-muted-foreground transition-colors pl-5">
                                       <Globe className="w-3 h-3 shrink-0" />
-                                      <span className="flex-1 text-left normal-case text-xs font-medium">International</span>
+                                      <span className="flex-1 text-left normal-case text-xs font-medium">{t("shell.international")}</span>
                                       <span className="mr-1 text-[10px]">{footballData.international.reduce((s, l) => s + l.fixtureCount, 0)}</span>
                                       {intlOpen ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
                                     </button>
@@ -475,14 +496,14 @@ export function Shell({ children }: { children: ReactNode }) {
                                         className="w-full flex items-center gap-2 px-3 py-1.5 rounded-md text-xs text-muted-foreground hover:bg-accent/30 hover:text-foreground transition-colors pl-7">
                                         <LeagueLogo src={lg.logo} alt={lg.name} />
                                         <span className="flex-1 text-left truncate">{lg.name}</span>
-                                        <span className="text-[10px] text-muted-foreground/50 shrink-0">{lg.fixtureCount}</span>
+                                        <span className="text-[10px] text-muted-foreground shrink-0">{lg.fixtureCount}</span>
                                       </button>
                                     ))}
                                   </div>
                                 ) : (
                                   <div key={item.country.name}>
                                     <button onClick={() => toggleCountry(item.country.name)}
-                                      className="w-full flex items-center gap-2 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/60 hover:text-muted-foreground transition-colors pl-5">
+                                      className="w-full flex items-center gap-2 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground hover:text-muted-foreground transition-colors pl-5">
                                       <FlagImg src={item.country.logo} alt={item.country.name} />
                                       <span className="flex-1 text-left truncate normal-case text-xs font-medium">{item.country.name}</span>
                                       <span className="mr-1 text-[10px]">{item.country.leagues.reduce((s, l) => s + l.fixtureCount, 0)}</span>
@@ -493,7 +514,7 @@ export function Shell({ children }: { children: ReactNode }) {
                                         className="w-full flex items-center gap-2 px-3 py-1.5 rounded-md text-xs text-muted-foreground hover:bg-accent/30 hover:text-foreground transition-colors pl-7">
                                         <LeagueLogo src={lg.logo} alt={lg.name} />
                                         <span className="flex-1 text-left truncate">{lg.name}</span>
-                                        <span className="text-[10px] text-muted-foreground/50 shrink-0">{lg.fixtureCount}</span>
+                                        <span className="text-[10px] text-muted-foreground shrink-0">{lg.fixtureCount}</span>
                                       </button>
                                     ))}
                                   </div>
@@ -507,7 +528,7 @@ export function Shell({ children }: { children: ReactNode }) {
                         {sortedCountries(footballData.countries.filter((c) => !POPULAR_COUNTRY_NAMES.has(c.name))).map((country) => (
                           <div key={country.name}>
                             <button onClick={() => toggleCountry(country.name)}
-                              className="w-full flex items-center gap-2 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/60 hover:text-muted-foreground transition-colors">
+                              className="w-full flex items-center gap-2 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground hover:text-muted-foreground transition-colors">
                               <FlagImg src={country.logo} alt={country.name} />
                               <span className="flex-1 text-left truncate normal-case text-xs font-medium">{country.name}</span>
                               <span className="mr-1 text-[10px]">{country.leagues.reduce((s, l) => s + l.fixtureCount, 0)}</span>
@@ -518,7 +539,7 @@ export function Shell({ children }: { children: ReactNode }) {
                                 className="w-full flex items-center gap-2 px-3 py-1.5 rounded-md text-xs text-muted-foreground hover:bg-accent/30 hover:text-foreground transition-colors">
                                 <LeagueLogo src={lg.logo} alt={lg.name} />
                                 <span className="flex-1 text-left truncate">{lg.name}</span>
-                                <span className="text-[10px] text-muted-foreground/50 shrink-0">{lg.fixtureCount}</span>
+                                <span className="text-[10px] text-muted-foreground shrink-0">{lg.fixtureCount}</span>
                               </button>
                             ))}
                           </div>
@@ -531,18 +552,13 @@ export function Shell({ children }: { children: ReactNode }) {
             ) : null}
 
             {!isStaffRole && (
-              <div
-                title={!open ? t("nav.live") : undefined}
-                className={`pointer-events-none select-none flex items-center gap-3 rounded-md text-sm font-medium opacity-35
-                  ${open ? "px-3 py-2" : "px-0 py-2 justify-center"}`}>
+              <Link href="/live" title={!open ? t("nav.live") : undefined} onClick={onNav}
+                className={`flex items-center gap-3 rounded-md text-sm font-medium transition-colors
+                  ${open ? "px-3 py-2" : "px-0 py-2 justify-center"}
+                  ${location.startsWith("/live") ? "bg-primary/10 text-primary" : "hover:bg-accent hover:text-accent-foreground text-muted-foreground"}`}>
                 <Zap className="w-4 h-4 shrink-0" />
-                {open && (
-                  <span className="flex-1 flex items-center gap-2">
-                    {t("nav.live")}
-                    <span className="text-[10px] font-normal">Coming Soon</span>
-                  </span>
-                )}
-              </div>
+                {open && <span className="flex-1">{t("nav.live")}</span>}
+              </Link>
             )}
 
             {!isStaffRole && sportsData?.filter((s) => s.name !== "Football").map((sport) => (
@@ -567,7 +583,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 className={`flex items-center gap-3 rounded-md text-sm font-medium transition-colors
                   ${open ? "px-3 py-2" : "px-0 py-2 justify-center"}
                   ${location.startsWith("/lottery") ? "bg-primary/10 text-primary" : "hover:bg-accent hover:text-accent-foreground text-muted-foreground"}`}>
-                <img src="/assets/lotto-ball.png" alt="" className="w-4 h-4 object-contain shrink-0" />
+                <img src="/assets/lotto-ball.png" alt="" width={16} height={16} className="w-4 h-4 object-contain shrink-0" />
                 {open && <span className="flex-1">{t("nav.lottery")}</span>}
               </Link>
             )}
@@ -583,13 +599,13 @@ export function Shell({ children }: { children: ReactNode }) {
             {!isStaffRole && (
               <a
                 href="/api/fixtures-pdf/download"
-                title={!open ? "Download Fixtures PDF" : undefined}
+                title={!open ? t("shell.download_fixtures") : undefined}
                 className={`flex items-center gap-3 rounded-md text-sm font-medium transition-colors
                   ${open ? "px-3 py-2" : "px-0 py-2 justify-center"}
                   hover:bg-accent hover:text-accent-foreground text-muted-foreground`}
               >
                 <FileText className="w-4 h-4 shrink-0" />
-                {open && <span className="flex-1">Fixtures</span>}
+                {open && <span className="flex-1">{t("nav.fixtures")}</span>}
               </a>
             )}
 
@@ -602,8 +618,8 @@ export function Shell({ children }: { children: ReactNode }) {
                   ${open ? "px-3 py-2" : "px-0 py-2 justify-center"}
                   hover:bg-accent opacity-90 hover:opacity-100`}
               >
-                {open && <span className="text-[11px] font-semibold text-center leading-tight text-foreground">Get the Go Win RDC Official App</span>}
-                <img src="/store-badges/google-play.png" alt="Get it on Google Play" className="h-12 w-auto object-contain" />
+                {open && <span className="text-[11px] font-semibold text-center leading-tight text-foreground">{t("shell.get_app")}</span>}
+                <img src="/store-badges/google-play.png" alt="Get it on Google Play" width={135} height={48} className="h-12 w-auto object-contain" />
               </a>
             )}
 
@@ -628,12 +644,12 @@ export function Shell({ children }: { children: ReactNode }) {
             )}
 
             {user && user.role === "user" && (
-              <Link href="/referral" title={!open ? "Refer & Earn" : undefined} onClick={onNav}
+              <Link href="/referral" title={!open ? t("shell.referral_program") : undefined} onClick={onNav}
                 className={`flex items-center gap-3 rounded-md text-sm font-medium transition-colors
                   ${open ? "px-3 py-2" : "px-0 py-2 justify-center"}
                   ${location.startsWith("/referral") ? "bg-primary/10 text-primary" : "hover:bg-accent hover:text-accent-foreground text-muted-foreground"}`}>
                 <Share2 className="w-4 h-4 shrink-0" />
-                {open && <span className="flex-1">Refer &amp; Earn</span>}
+                {open && <span className="flex-1">{t("shell.referral_program")}</span>}
               </Link>
             )}
 
@@ -646,8 +662,8 @@ export function Shell({ children }: { children: ReactNode }) {
                   ${open ? "px-3 py-2" : "px-0 py-2 justify-center"}
                   hover:bg-accent opacity-90 hover:opacity-100`}
               >
-                {open && <span className="text-[11px] font-semibold text-center leading-tight text-foreground">Get the Go Win RDC Official App</span>}
-                <img src="/store-badges/google-play.png" alt="Get it on Google Play" className="h-12 w-auto object-contain" />
+                {open && <span className="text-[11px] font-semibold text-center leading-tight text-foreground">{t("shell.get_app")}</span>}
+                <img src="/store-badges/google-play.png" alt="Get it on Google Play" width={135} height={48} className="h-12 w-auto object-contain" />
               </a>
             )}
 
@@ -755,7 +771,7 @@ export function Shell({ children }: { children: ReactNode }) {
               <>
                 {open && (
                   <div className="pt-4 pb-2 px-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                    Payment Clerk
+                    {t("shell.payment_clerk")}
                   </div>
                 )}
                 {!open && <div className="my-2 mx-1 border-t border-border" />}
@@ -769,6 +785,19 @@ export function Shell({ children }: { children: ReactNode }) {
                   </Link>
                 ))}
               </>
+            )}
+
+            {/* Legal pages — reachable on mobile via this nav (the desktop footer is hidden there) */}
+            {open && (
+              <div className="pt-3 pb-1 px-3 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+                <Link href="/privacy" onClick={onNav} className="hover:text-foreground">{t("footer.privacy")}</Link>
+                <span aria-hidden="true">·</span>
+                <Link href="/terms" onClick={onNav} className="hover:text-foreground">{t("footer.terms")}</Link>
+                <span aria-hidden="true">·</span>
+                <Link href="/betting-rules" onClick={onNav} className="hover:text-foreground">{t("footer.betting_rules")}</Link>
+                <span aria-hidden="true">·</span>
+                <Link href="/responsible-gambling" onClick={onNav} className="hover:text-foreground">{t("footer.responsible_gambling")}</Link>
+              </div>
             )}
 
             {user && (
@@ -804,11 +833,11 @@ export function Shell({ children }: { children: ReactNode }) {
                   </div>
                 </div>
                 <Button variant="outline" className="w-full justify-start text-muted-foreground" onClick={() => setLogoutConfirmOpen(true)}>
-                  <LogOut className="w-4 h-4 mr-2" /> Logout
+                  <LogOut className="w-4 h-4 mr-2" /> {t("nav.logout")}
                 </Button>
               </>
             ) : (
-              <button onClick={() => setLogoutConfirmOpen(true)} title="Logout"
+              <button onClick={() => setLogoutConfirmOpen(true)} title={t("nav.logout")} aria-label={t("nav.logout")}
                 className="w-full flex justify-center text-muted-foreground hover:text-destructive transition-colors p-2 rounded-md hover:bg-accent">
                 <LogOut className="w-4 h-4" />
               </button>
@@ -848,46 +877,41 @@ export function Shell({ children }: { children: ReactNode }) {
           )}
           <button onClick={() => setSidebarOpen((v) => !v)}
             className="text-muted-foreground hover:text-foreground transition-colors p-1 rounded-md hover:bg-accent"
-            title={sidebarOpen ? "Collapse sidebar" : "Expand sidebar"}>
+            title={sidebarOpen ? t("shell.collapse_sidebar") : t("shell.expand_sidebar")}
+            aria-label={sidebarOpen ? t("shell.collapse_sidebar") : t("shell.expand_sidebar")}>
             {sidebarOpen ? <PanelLeftClose className="w-5 h-5" /> : <PanelLeftOpen className="w-5 h-5" />}
           </button>
         </div>
         {SidebarNav({ open: sidebarOpen })}
       </aside>
 
-      {/* ── Mobile Sidebar Overlay ───────────────────────────────────────────── */}
-      {mobileSidebarOpen && (
-        <div className="fixed inset-0 z-50 md:hidden">
-          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setMobileSidebarOpen(false)} />
-          <aside className="absolute left-0 top-0 bottom-0 w-72 bg-card border-r border-border flex flex-col overflow-hidden">
-            <div className="h-14 flex items-center px-4 gap-2 border-b border-border shrink-0">
-              <img src={gowinLogo} alt="GoWin" className="h-8 w-auto object-contain flex-1" />
-              <button onClick={() => setMobileSidebarOpen(false)}
-                className="text-muted-foreground hover:text-foreground p-1 rounded-md hover:bg-accent">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            {SidebarNav({ open: true, onNav: () => setMobileSidebarOpen(false) })}
-          </aside>
-        </div>
-      )}
+      {/* ── Mobile Sidebar — Radix Sheet gives focus trap + Escape handling ─── */}
+      <Sheet open={mobileSidebarOpen} onOpenChange={setMobileSidebarOpen}>
+        <SheetContent side="left" className="w-72 max-w-[85vw] p-0 bg-card border-r border-border flex flex-col overflow-hidden md:hidden">
+          <div className="h-14 flex items-center px-4 gap-2 border-b border-border shrink-0">
+            <img src={gowinLogo} alt="GoWin" width={120} height={32} className="h-8 w-auto object-contain flex-1" />
+          </div>
+          {SidebarNav({ open: true, onNav: () => setMobileSidebarOpen(false) })}
+        </SheetContent>
+      </Sheet>
 
       {/* ── Main Content ─────────────────────────────────────────────────────── */}
       <main className="flex-1 flex flex-col overflow-hidden relative min-w-0">
-        {/* Floating overlay header — zero height, sits on top of content */}
-        <header className="absolute top-0 left-0 right-0 h-14 grid grid-cols-3 md:flex md:items-center md:justify-between items-center px-4 md:px-6 z-20 pointer-events-none bg-background/90 backdrop-blur-md border-b border-border/30">
-          {/* Mobile: hamburger (left column) */}
-          <button className="md:hidden pointer-events-auto text-white/90 hover:text-white p-1.5 rounded-md hover:bg-white/10 drop-shadow justify-self-start"
-            onClick={() => setMobileSidebarOpen(true)}>
+        {/* Normal sticky header — no zero-height overlay colliding with page content */}
+        <header className="sticky top-0 z-20 flex min-h-14 items-center justify-between gap-2 px-4 md:px-6 bg-background/90 backdrop-blur-md border-b border-border/30">
+          {/* Mobile: hamburger (left) */}
+          <button className="md:hidden text-muted-foreground hover:text-foreground p-1.5 rounded-md hover:bg-accent shrink-0"
+            onClick={() => setMobileSidebarOpen(true)}
+            aria-label={t("shell.open_menu")} title={t("shell.open_menu")}>
             <Menu className="w-5 h-5" />
           </button>
 
-          {/* Mobile: centered logo (center column) */}
-          <div className="md:hidden pointer-events-auto flex items-center justify-center">
-            <img src={gowinLogo} alt="GoWin" className="h-7 w-auto object-contain drop-shadow" />
+          {/* Mobile: logo */}
+          <div className="md:hidden flex items-center justify-center flex-1">
+            <img src={gowinLogo} alt="GoWin" width={112} height={28} className="h-7 w-auto object-contain" />
           </div>
 
-          <div className="flex items-center gap-3 md:flex-1 justify-end pointer-events-auto">
+          <div className="flex items-center gap-3 md:flex-1 justify-end">
             {user && wallet && (
               <Link href="/wallet">
                 <div className="flex items-center gap-1.5 bg-black/40 backdrop-blur-sm px-2.5 py-1 md:px-3 md:py-1.5 rounded-full border border-white/20 hover:bg-black/60 transition-colors cursor-pointer">
@@ -900,8 +924,9 @@ export function Shell({ children }: { children: ReactNode }) {
             {!betSlipOpen && !location.startsWith("/lottery") && (
               <button
                 onClick={() => setBetSlipOpen(true)}
-                className="hidden md:flex items-center gap-1.5 text-white/80 hover:text-white transition-colors p-1.5 rounded-md hover:bg-white/10 relative drop-shadow"
-                title="Open bet slip"
+                className="hidden md:flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors p-1.5 rounded-md hover:bg-accent relative"
+                title={t("betslip.title")}
+                aria-label={t("betslip.title")}
               >
                 <PanelRightOpen className="w-5 h-5" />
                 {selections.length > 0 && (
@@ -920,13 +945,13 @@ export function Shell({ children }: { children: ReactNode }) {
           [&::-webkit-scrollbar-thumb]:rounded-full
           [&::-webkit-scrollbar-thumb]:bg-yellow-400/70
           [&::-webkit-scrollbar-thumb:hover]:bg-yellow-400">
-          <div className="pt-14 px-4 pb-24 md:px-5 md:pb-6 lg:px-6 max-w-7xl mx-auto">
+          <div className="px-4 pb-24 md:px-5 md:pb-6 lg:px-6 max-w-7xl mx-auto">
             {children}
           </div>
         </div>
 
         <footer className="shrink-0 border-t border-border bg-card/50 px-4 py-2 hidden md:block">
-          <div className="flex items-center justify-center gap-3 text-[10px] text-muted-foreground/50">
+          <div className="flex items-center justify-center gap-3 text-[10px] text-muted-foreground">
             <span>© {new Date().getFullYear()} GoWin Sportsbook. {t("footer.rights")}</span>
             <span>·</span>
             <a href="/privacy" className="hover:text-muted-foreground transition-colors">{t("footer.privacy")}</a>
@@ -953,7 +978,7 @@ export function Shell({ children }: { children: ReactNode }) {
           className={`flex-1 flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-md transition-colors
             ${location === "/" ? "text-primary" : "text-muted-foreground"}`}>
           <Home className="w-5 h-5" />
-          <span className="text-[10px] font-medium">Home</span>
+          <span className="text-[10px] font-medium">{t("nav.home")}</span>
         </Link>
 
 
@@ -963,13 +988,13 @@ export function Shell({ children }: { children: ReactNode }) {
               className={`flex-1 flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-md transition-colors
                 ${location.startsWith("/history") ? "text-primary" : "text-muted-foreground"}`}>
               <History className="w-5 h-5" />
-              <span className="text-[10px] font-medium">My Bets</span>
+              <span className="text-[10px] font-medium">{t("nav.my_bets_short")}</span>
             </Link>
             <Link href="/wallet"
               className={`flex-1 flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-md transition-colors
                 ${location.startsWith("/wallet") ? "text-primary" : "text-muted-foreground"}`}>
               <Wallet className="w-5 h-5" />
-              <span className="text-[10px] font-medium">Wallet</span>
+              <span className="text-[10px] font-medium">{t("nav.wallet")}</span>
             </Link>
           </>
         ) : (
@@ -994,16 +1019,17 @@ export function Shell({ children }: { children: ReactNode }) {
           className={`flex-1 flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-md transition-colors
             ${location.startsWith("/lottery") ? "text-primary" : "text-muted-foreground"}`}
         >
-          <img src="/assets/lotto-ball.png" alt="Lotto" className="w-6 h-6 object-contain" />
+          <img src="/assets/lotto-ball.png" alt="Lotto" width={24} height={24} className="w-6 h-6 object-contain" />
           <span className="text-[10px] font-medium">{t("nav.lotto")}</span>
         </Link>
 
         {/* Logout (logged-in only) */}
         {user && (
           <button onClick={() => setLogoutConfirmOpen(true)}
+            aria-label={t("nav.logout")}
             className="flex-1 flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-md transition-colors text-muted-foreground hover:text-destructive">
             <LogOut className="w-5 h-5" />
-            <span className="text-[10px] font-medium">Logout</span>
+            <span className="text-[10px] font-medium">{t("nav.logout")}</span>
           </button>
         )}
       </nav>
@@ -1012,10 +1038,8 @@ export function Shell({ children }: { children: ReactNode }) {
       <AlertDialog open={logoutConfirmOpen} onOpenChange={setLogoutConfirmOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Log out?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Are you sure you want to log out of your account?
-            </AlertDialogDescription>
+            <AlertDialogTitle>{t("auth.logout")}?</AlertDialogTitle>
+            <AlertDialogDescription>{t("auth.logout_confirm")}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t("auth.logout_cancel")}</AlertDialogCancel>
@@ -1030,10 +1054,10 @@ export function Shell({ children }: { children: ReactNode }) {
       </AlertDialog>
 
       {/* ── Print / Save Bet Slip dialog ─────────────────────────────────────── */}
-      {lastPlacedBet && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={clearLastPlacedBet} />
-          <div className="relative bg-card border border-border rounded-2xl shadow-2xl w-full max-w-sm p-6 space-y-5">
+      <Dialog open={!!lastPlacedBet} onOpenChange={(o) => { if (!o) clearLastPlacedBet(); }}>
+        {lastPlacedBet && (
+          <DialogContent className="w-full max-w-sm space-y-5">
+            <DialogTitle className="sr-only">{t("betslip.placed")}</DialogTitle>
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center shrink-0">
                 <CheckCircle2 className="w-5 h-5 text-primary" />
@@ -1041,12 +1065,9 @@ export function Shell({ children }: { children: ReactNode }) {
               <div>
                 <p className="font-bold text-base">{t("betslip.placed")}</p>
                 <p className="text-xs text-muted-foreground">
-                  Code: <span className="font-mono font-bold">{lastPlacedBet.code || "—"}</span>
+                  {t("admin.bets.code")}: <span className="font-mono font-bold">{lastPlacedBet.code || "—"}</span>
                 </p>
               </div>
-              <button onClick={clearLastPlacedBet} className="ml-auto text-muted-foreground hover:text-foreground">
-                <X className="w-5 h-5" />
-              </button>
             </div>
 
             <div className="bg-accent/30 rounded-lg p-3 space-y-1.5 text-sm">
@@ -1082,9 +1103,9 @@ export function Shell({ children }: { children: ReactNode }) {
                 {t("common.done")}
               </Button>
             </div>
-          </div>
-        </div>
-      )}
+          </DialogContent>
+        )}
+      </Dialog>
 
     </div>
   );

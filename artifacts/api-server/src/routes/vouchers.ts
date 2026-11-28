@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db, vouchersTable, walletsTable, transactionsTable, usersTable, branchesTable } from "@workspace/db";
-import { eq, desc, and, isNull } from "drizzle-orm";
+import { eq, desc, and, isNull, count, sql } from "drizzle-orm";
 import { requireAuth, requireAdmin, requireAdminOrManager, requireBranchAdmin, type AuthRequest } from "../middlewares/auth";
 import { randomBytes } from "crypto";
 
@@ -53,7 +53,11 @@ router.post("/admin/vouchers", requireAdminOrManager, async (req, res): Promise<
 });
 
 // ── GET /admin/vouchers — list all (super admin) ──────────────────────────────
-router.get("/admin/vouchers", requireAdminOrManager, async (_req, res): Promise<void> => {
+router.get("/admin/vouchers", requireAdminOrManager, async (req, res): Promise<void> => {
+  const page = Math.max(parseInt(String(req.query.page ?? "1"), 10) || 1, 1);
+  const limit = Math.min(Math.max(parseInt(String(req.query.limit ?? "50"), 10) || 50, 1), 200);
+  const offset = (page - 1) * limit;
+
   const vouchers = await db
     .select({
       id: vouchersTable.id,
@@ -73,7 +77,10 @@ router.get("/admin/vouchers", requireAdminOrManager, async (_req, res): Promise<
     })
     .from(vouchersTable)
     .leftJoin(usersTable, eq(vouchersTable.redeemedBy, usersTable.id))
-    .orderBy(desc(vouchersTable.createdAt));
+    .orderBy(desc(vouchersTable.createdAt))
+    .limit(limit)
+    .offset(offset);
+  const [{ count: total }] = await db.select({ count: count() }).from(vouchersTable);
 
   // Load branch names separately
   const branches = await db.select({ id: branchesTable.id, name: branchesTable.name }).from(branchesTable);
@@ -85,6 +92,9 @@ router.get("/admin/vouchers", requireAdminOrManager, async (_req, res): Promise<
       value: parseFloat(v.value),
       branchName: v.branchId ? branchMap[v.branchId] ?? null : null,
     })),
+    total,
+    page,
+    limit,
   });
 });
 
@@ -145,22 +155,37 @@ router.post("/wallet/redeem-voucher", requireAuth, async (req: AuthRequest, res)
   }
 
   const value = parseFloat(voucher.value);
-  const newBalance = parseFloat(wallet.balance) + value;
 
-  await db.update(walletsTable).set({ balance: String(newBalance) }).where(eq(walletsTable.id, wallet.id));
-  await db.update(vouchersTable).set({
-    isRedeemed: true,
-    redeemedBy: req.userId!,
-    redeemedAt: new Date(),
-  }).where(eq(vouchersTable.id, voucher.id));
-  await db.insert(transactionsTable).values({
-    walletId: wallet.id,
-    amount: String(value),
-    type: "voucher_redeem",
-    description: `Voucher redeemed: ${code}`,
+  // Atomic claim: only one redemption can flip is_redeemed=false→true.
+  const result: { newBalance?: string } = {};
+  await db.transaction(async (tx) => {
+    const [claimed] = await tx
+      .update(vouchersTable)
+      .set({ isRedeemed: true, redeemedBy: req.userId!, redeemedAt: new Date() })
+      .where(and(eq(vouchersTable.id, voucher.id), eq(vouchersTable.isRedeemed, false)))
+      .returning();
+    if (!claimed) return;
+
+    const [updatedWallet] = await tx
+      .update(walletsTable)
+      .set({ balance: sql`${walletsTable.balance} + ${claimed.value}` })
+      .where(eq(walletsTable.id, wallet.id))
+      .returning();
+    result.newBalance = updatedWallet.balance;
+    await tx.insert(transactionsTable).values({
+      walletId: wallet.id,
+      amount: claimed.value,
+      type: "voucher_redeem",
+      description: `Voucher redeemed: ${code}`,
+    });
   });
 
-  res.json({ success: true, amount: value, newBalance });
+  if (result.newBalance === undefined) {
+    res.status(409).json({ error: "This voucher has already been redeemed" });
+    return;
+  }
+
+  res.json({ success: true, amount: value, newBalance: parseFloat(result.newBalance) });
 });
 
 export default router;

@@ -43,10 +43,9 @@ export function SiteSettingsProvider({ children }: { children: ReactNode }) {
       if (!res.ok) return { currency: "USD", language: "en" as Language, exchangeRate: 2800, maxWin: 1_000_000 };
       return res.json();
     },
-    staleTime: 0,
+    staleTime: 5 * 60 * 1000,
     gcTime: 60 * 1000,
     refetchOnWindowFocus: true,
-    refetchInterval: 30 * 1000,
   });
 
   const currency = data?.currency ?? "USD";

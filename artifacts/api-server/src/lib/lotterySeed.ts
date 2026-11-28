@@ -709,7 +709,7 @@ export async function ensureUK49sDrawTimes(): Promise<void> {
       .where(eq(lotteryGamesTable.id, game.id));
 
     // Delete ALL future pending draws so the scheduler regenerates them with the
-    // corrected draw_time.  This handles both duplicates (from btk.sql imports)
+    // corrected draw_time.  This handles both duplicates (from legacy dump imports)
     // and any draws that had the old (wrong) time baked in.
     await db
       .delete(lotteryDrawsTable)
@@ -891,7 +891,7 @@ export async function ensureUKNationalLotteryGames(): Promise<void> {
       }).where(eq(lotteryGamesTable.id, existing.id));
 
       // Purge any future pending draws that fall on a wrong weekday (can arrive via
-      // btk.sql imports or scraper artefacts). advanceLotteryNextDrawAt picks the
+      // legacy dump imports or scraper artefacts). advanceLotteryNextDrawAt picks the
       // minimum pending draw for next_draw_at, so a stale wrong-day row would
       // override the correctly computed nextDrawAt above.
       const futurePending = await db

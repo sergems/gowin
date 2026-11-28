@@ -324,10 +324,10 @@ export default function FixtureDetail() {
     return getMarketsForCategory(cat);
   }
 
-  const visibleMarkets = getMarketsForTab(activeTab);
-
-  // Ensure active tab is valid
+  // Ensure active tab is valid, then derive the list from the resolved tab so the
+  // highlighted tab always matches the markets actually rendered.
   const resolvedTab = uniqueTabs.includes(activeTab) ? activeTab : (uniqueTabs[0] ?? "All");
+  const visibleMarkets = getMarketsForTab(resolvedTab);
 
   return (
     <div className="space-y-5 pb-8">

@@ -2,6 +2,7 @@ import { Router } from "express";
 import { execFile } from "child_process";
 import { testDatabaseConnection, switchDatabase, createDb } from "@workspace/db";
 import { requireAdmin, type AuthRequest } from "../middlewares/auth";
+import { logger } from "../lib/logger";
 import {
   CUSTOM_DB_KEY,
   CUSTOM_DB_LABEL_KEY,
@@ -10,7 +11,8 @@ import {
   deleteMetaSetting,
 } from "../lib/metaDb";
 
-const PG_DUMP = "/nix/store/bgwr5i8jf8jpg75rr53rz3fqv5k8yrwp-postgresql-16.10/bin/pg_dump";
+// Configurable so the server works outside the Nix image. Falls back to PATH lookup.
+const PG_DUMP = process.env.PG_DUMP_PATH || "pg_dump";
 
 const router = Router();
 
@@ -99,6 +101,11 @@ router.delete("/admin/database/disconnect", requireAdmin, async (_req, res): Pro
 //   Use this to seed a blank remote DB before switching to it.
 // - If no `url` → runs against the currently active connection.
 router.post("/admin/database/import", requireAdmin, async (req: AuthRequest, res): Promise<void> => {
+  if (process.env.NODE_ENV === "production") {
+    res.status(403).json({ error: "Database import is disabled in production" });
+    return;
+  }
+
   const { sql, url, username, password } = req.body as {
     sql?: string;
     url?: string;
@@ -144,7 +151,8 @@ router.post("/admin/database/import", requireAdmin, async (req: AuthRequest, res
 
     res.json({ ok: true, message: "SQL imported successfully" });
   } catch (err: any) {
-    res.status(500).json({ error: err.message ?? "Import failed" });
+    logger.error({ err }, "Database import failed");
+    res.status(500).json({ error: "Import failed — check the SQL and target database" });
   } finally {
     if (client) client.release();
     importPool.end().catch(() => {});
@@ -174,8 +182,14 @@ router.post("/admin/database/export", requireAdmin, async (_req, res): Promise<v
     { maxBuffer: 512 * 1024 * 1024 }, // 512 MB max
     (err, stdout, stderr) => {
       if (err) {
+        logger.error({ err, stderr }, "Database export failed");
         if (!res.headersSent) {
-          res.status(500).json({ error: stderr || err.message });
+          const notFound = (err as NodeJS.ErrnoException).code === "ENOENT";
+          res.status(500).json({
+            error: notFound
+              ? "pg_dump was not found. Install PostgreSQL client tools or set PG_DUMP_PATH."
+              : "Database export failed",
+          });
         }
       }
     }

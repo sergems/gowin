@@ -45,9 +45,9 @@ export default function AdminDashboard() {
       label: t("dashboard.agents"),
       value: (stats as any).totalAgents,
       icon: Target,
-      accent: "text-violet-400",
-      bg: "bg-violet-500/10",
-      border: "border-violet-500/20",
+      accent: "text-sky-400",
+      bg: "bg-sky-400/10",
+      border: "border-sky-400/20",
     },
     {
       label: t("dashboard.total_turnover"),

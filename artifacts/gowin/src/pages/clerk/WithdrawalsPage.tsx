@@ -5,6 +5,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { StatusBadge } from "@/components/StatusBadge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
@@ -27,8 +28,8 @@ interface Withdrawal {
   status: string;
   adminNote: string | null;
   clerkNote: string | null;
-  pawapayPayoutId: string | null;
-  pawapayStatus: string | null;
+  kelpayPayoutId: string | null;
+  kelpayStatus: string | null;
   createdAt: string;
   updatedAt: string;
   user: {
@@ -40,26 +41,6 @@ interface Withdrawal {
     email: string;
     phoneNumber: string | null;
   } | null;
-}
-
-const STATUS_CONFIG: Record<string, { label: string; color: string; Icon: any }> = {
-  pending:     { label: "Pending",     color: "bg-amber-500/15 text-amber-500 border-amber-500/30",       Icon: Clock },
-  approved:    { label: "Approved",    color: "bg-blue-500/15 text-blue-500 border-blue-500/30",          Icon: CheckCircle2 },
-  rejected:    { label: "Rejected",    color: "bg-destructive/15 text-destructive border-destructive/30", Icon: XCircle },
-  paid:        { label: "Paid",        color: "bg-primary/15 text-primary border-primary/30",             Icon: Banknote },
-  processing:  { label: "Processing",  color: "bg-violet-500/15 text-violet-500 border-violet-500/30",   Icon: Loader2 },
-  completed:   { label: "Completed",   color: "bg-primary/15 text-primary border-primary/30",             Icon: CheckCircle2 },
-  failed:      { label: "Failed",      color: "bg-destructive/15 text-destructive border-destructive/30", Icon: XCircle },
-};
-
-function StatusBadge({ status }: { status: string }) {
-  const cfg = STATUS_CONFIG[status] ?? STATUS_CONFIG.pending;
-  const Icon = cfg.Icon;
-  return (
-    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border ${cfg.color}`}>
-      <Icon className={`w-3 h-3 ${status === "processing" ? "animate-spin" : ""}`} /> {cfg.label}
-    </span>
-  );
 }
 
 function displayName(user: Withdrawal["user"]) {
@@ -153,22 +134,37 @@ export default function ClerkWithdrawalsPage() {
       if (!res.ok) throw new Error(d.error);
       return d;
     },
-    refetchInterval: activeTab === "processing" ? POLL_INTERVAL_MS : false,
+    // One coalesced poller below handles payout statuses.
+    refetchInterval: false,
   });
 
-  // Auto-poll PawaPay for each processing item
+  // One stable interval for the whole tab, with an in-flight guard so a slow
+  // response cannot stack up another round of requests.
+  const dataRef = useRef<Withdrawal[]>([]);
+  dataRef.current = data ?? [];
+  const inFlightRef = useRef(false);
+
   const pollProcessingItems = useCallback(async () => {
-    const items = (data ?? []).filter((w) => w.status === "processing" && w.pawapayPayoutId);
+    if (inFlightRef.current) return;
+    const items = dataRef.current.filter((w) => w.status === "processing" && w.kelpayPayoutId);
     if (items.length === 0) return;
-    await Promise.allSettled(
-      items.map((w) =>
-        fetch(`/api/clerk/withdrawals/${w.id}/payout-status`, {
-          headers: { Authorization: `Bearer ${token}` },
-        })
-      )
-    );
-    queryClient.invalidateQueries({ queryKey: ["/api/clerk/withdrawals"] });
-  }, [data, token, queryClient]);
+    inFlightRef.current = true;
+    try {
+      const results = await Promise.allSettled(
+        items.map((w) =>
+          fetch(`/api/clerk/withdrawals/${w.id}/payout-status`, {
+            headers: { Authorization: `Bearer ${token}` },
+          })
+        )
+      );
+      for (const result of results) {
+        if (result.status === "rejected") console.error("Kelpay payout status poll failed", result.reason);
+      }
+      queryClient.invalidateQueries({ queryKey: ["/api/clerk/withdrawals"] });
+    } finally {
+      inFlightRef.current = false;
+    }
+  }, [token, queryClient]);
 
   useEffect(() => {
     if (activeTab !== "processing") {
@@ -188,7 +184,7 @@ export default function ClerkWithdrawalsPage() {
       if (pollingRef.current) clearInterval(pollingRef.current);
       if (countdownRef.current) clearInterval(countdownRef.current);
     };
-  }, [activeTab, pollProcessingItems]);
+  }, [activeTab]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const authoriseMutation = useMutation({
     mutationFn: async (id: number) => {
@@ -243,7 +239,7 @@ export default function ClerkWithdrawalsPage() {
       <div className="flex items-center gap-2 text-sm text-muted-foreground flex-wrap">
         <span className="flex items-center gap-1.5"><Clock className="w-4 h-4 text-blue-500" /> {t("clerk.flow_approved")}</span>
         <ChevronRight className="w-4 h-4" />
-        <span className="flex items-center gap-1.5"><Banknote className="w-4 h-4 text-violet-500" /> {t("clerk.flow_authorise")}</span>
+        <span className="flex items-center gap-1.5"><Banknote className="w-4 h-4 text-sky-400" /> {t("clerk.flow_authorise")}</span>
         <ChevronRight className="w-4 h-4" />
         <span className="flex items-center gap-1.5"><CheckCircle2 className="w-4 h-4 text-primary" /> {t("clerk.flow_complete")}</span>
       </div>
@@ -272,9 +268,9 @@ export default function ClerkWithdrawalsPage() {
 
       {/* Auto-poll indicator */}
       {activeTab === "processing" && (
-        <div className="flex items-center gap-2 px-4 py-2.5 rounded-lg border border-violet-500/30 bg-violet-500/5 text-sm">
-          <Wifi className="w-4 h-4 text-violet-400 animate-pulse" />
-          <span className="text-violet-300 font-medium">{t("clerk.live_polling").replace("{n}", String(POLL_INTERVAL_MS / 1000))}</span>
+        <div className="flex items-center gap-2 px-4 py-2.5 rounded-lg border border-sky-400/30 bg-sky-400/5 text-sm">
+          <Wifi className="w-4 h-4 text-sky-400 animate-pulse" />
+          <span className="text-sky-300 font-medium">{t("clerk.live_polling").replace("{n}", String(POLL_INTERVAL_MS / 1000))}</span>
           <span className="text-muted-foreground ml-auto text-xs">{t("clerk.next_check").replace("{n}", String(countdown))}</span>
         </div>
       )}
@@ -312,17 +308,17 @@ export default function ClerkWithdrawalsPage() {
                       <span className="text-xs font-semibold px-1.5 py-0.5 rounded bg-accent text-muted-foreground">{w.currency}</span>
                       {tier && <AgingBadge createdAt={w.createdAt} />}
                     </div>
-                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                      <Phone className="w-3 h-3" />
-                      {w.phoneNumber ?? w.bankDetails}
-                      {w.operator && <span className="ml-1 text-foreground/70">via {w.operator.replace(/_/g, " ")}</span>}
+                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground min-w-0">
+                      <Phone className="w-3 h-3 shrink-0" />
+                      <span className="font-mono break-all truncate max-w-[220px]" title={w.phoneNumber ?? w.bankDetails ?? ""}>{w.phoneNumber ?? w.bankDetails}</span>
+                      {w.operator && <span className="ml-1 text-foreground shrink-0">via {w.operator.replace(/_/g, " ")}</span>}
                     </div>
                     <p className="text-xs text-muted-foreground">{format(new Date(w.createdAt), "PPP p")}</p>
-                    {w.pawapayStatus && (
-                      <p className="text-xs text-muted-foreground">PawaPay: <span className="font-mono font-semibold">{w.pawapayStatus}</span></p>
+                    {w.kelpayStatus && (
+                      <p className="text-xs text-muted-foreground">Kelpay: <span className="font-mono font-semibold">{w.kelpayStatus}</span></p>
                     )}
                     {w.status === "processing" && (
-                      <p className="text-xs text-violet-400 flex items-center gap-1"><Wifi className="w-3 h-3" /> {t("clerk.auto_updating")}</p>
+                      <p className="text-xs text-sky-400 flex items-center gap-1"><Wifi className="w-3 h-3" /> {t("clerk.auto_updating")}</p>
                     )}
                     {w.clerkNote && <p className="text-xs text-muted-foreground italic">Note: {w.clerkNote}</p>}
                   </div>

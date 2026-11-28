@@ -117,15 +117,15 @@ function BetVerifier() {
           </div>
         ) : result?.ticketType === "lottery" ? (
           /* ── Lottery ticket result ──────────────────────────────────── */
-          <div className="border border-violet-500/30 rounded-xl overflow-hidden">
+          <div className="border border-sky-400/30 rounded-xl overflow-hidden">
             <div className="h-0.5 w-full" style={{ background: "linear-gradient(90deg,#8b5cf6,#a78bfa)" }} />
             <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 bg-accent/20 border-b border-border/60">
               <div className="flex items-center gap-3">
-                <Ticket className="w-4 h-4 text-violet-400 shrink-0" />
-                <span className="font-mono text-lg font-black tracking-widest text-violet-400">{result.code}</span>
+                <Ticket className="w-4 h-4 text-sky-400 shrink-0" />
+                <span className="font-mono text-lg font-black tracking-widest text-sky-400">{result.code}</span>
                 <span className="text-muted-foreground text-sm">{result.game?.emoji} {result.game?.name ?? "Lottery"}</span>
                 <Badge variant={STATUS_VARIANT[result.status] ?? "outline"} className="uppercase text-xs">{result.status}</Badge>
-                <span className="text-[10px] font-bold bg-violet-500/20 text-violet-400 border border-violet-500/30 px-2 py-0.5 rounded">LOTTO</span>
+                <span className="text-[10px] font-bold bg-sky-400/20 text-sky-400 border border-sky-400/30 px-2 py-0.5 rounded">LOTTO</span>
               </div>
               <div className="flex gap-4 text-sm">
                 <div>
@@ -138,7 +138,7 @@ function BetVerifier() {
                 </div>
                 <div>
                   <div className="text-xs text-muted-foreground">{result.status === "won" ? "Prize" : t("admin.bets.to_win")}</div>
-                  <div className={`font-black ${result.status === "won" ? "text-violet-400" : ""}`}>
+                  <div className={`font-black ${result.status === "won" ? "text-sky-400" : ""}`}>
                     {result.status === "won" && result.prizeAmount != null
                       ? formatCurrency(Number(result.prizeAmount))
                       : formatCurrency(Number(result.potentialWin))}
@@ -288,13 +288,17 @@ export default function BranchBetsPage() {
 
   const headers = { Authorization: `Bearer ${token}` };
 
+  const [page, setPage] = useState(1);
+  const pageSize = 20;
   const { data, isLoading } = useQuery<{ bets: any[] }>({
     queryKey: ["branch-bets"],
     queryFn: () => fetch("/api/branch/bets?limit=500", { headers }).then(r => r.json()),
     refetchInterval: 60_000,
   });
 
-  const bets = data?.bets ?? [];
+  const allBets = data?.bets ?? [];
+  const totalPages = Math.max(1, Math.ceil(allBets.length / pageSize));
+  const bets = allBets.slice((page - 1) * pageSize, page * pageSize);
 
   const handleVoid = async (betId: number) => {
     if (!await confirm(t("admin.bets.void_confirm"), { variant: "destructive", confirmLabel: "Void Bet", cancelLabel: "Cancel" })) return;
@@ -394,6 +398,20 @@ export default function BranchBetsPage() {
           </div>
         </CardContent>
       </Card>
+
+      {totalPages > 1 && (
+        <nav className="flex items-center justify-center gap-3" aria-label={t("admin.bets.title")}>
+          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
+            {t("lottery.previous")}
+          </Button>
+          <span className="text-sm text-muted-foreground">
+            {t("lottery.page_x_of_y").replace("{page}", String(page)).replace("{total}", String(totalPages))}
+          </span>
+          <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>
+            {t("lottery.next_btn")}
+          </Button>
+        </nav>
+      )}
     </div>
   );
 }

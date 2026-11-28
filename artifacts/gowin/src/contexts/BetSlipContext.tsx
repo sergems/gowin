@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, useEffect, useRef, ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { usePlaceBet } from "@workspace/api-client-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { usePlaceBet, getGetMyWalletQueryKey, getGetMyBetsQueryKey } from "@workspace/api-client-react";
 import { useToast } from "@/hooks/use-toast";
 import type { BetSelectionInput } from "@workspace/api-client-react";
 import { useAuth } from "./AuthContext";
@@ -139,6 +139,7 @@ export function BetSlipProvider({ children }: { children: ReactNode }) {
   const [isSharing, setIsSharing] = useState(false);
   const [lastPlacedBet, setLastPlacedBet] = useState<PlacedBetDetails | null>(null);
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const { formatCurrency, maxWin: siteMaxWin } = useSiteSettings();
 
   // ── Live bet slip synchronization ─────────────────────────────────────────────
@@ -231,20 +232,18 @@ export function BetSlipProvider({ children }: { children: ReactNode }) {
   const maxSelections = winBonusConfig?.maxSelections ?? DEFAULT_MAX_SELECTIONS;
 
   const addSelection = (item: BetSlipItem) => {
-    setSelections((prev) => {
-      // Replace existing selection for same fixture (only one market per fixture)
-      const filtered = prev.filter((s) => s.fixtureId !== item.fixtureId);
-      // Enforce max selections
-      if (filtered.length >= maxSelections) {
-        toast({
-          title: "Maximum selections reached",
-          description: `Maximum of ${maxSelections} selections allowed.`,
-          variant: "destructive",
-        });
-        return prev;
-      }
-      return [...filtered, item];
-    });
+    // Check against the current value outside the updater — side effects such as
+    // toasts must never run inside a React state updater (they can run twice in StrictMode).
+    const filtered = selections.filter((s) => s.fixtureId !== item.fixtureId);
+    if (filtered.length >= maxSelections) {
+      toast({
+        title: "Maximum selections reached",
+        description: `Maximum of ${maxSelections} selections allowed.`,
+        variant: "destructive",
+      });
+      return;
+    }
+    setSelections([...filtered, item]);
   };
 
   const removeSelection = (oddsId: number) => {
@@ -322,6 +321,12 @@ export function BetSlipProvider({ children }: { children: ReactNode }) {
         : `Potential win: ${formatCurrency(potentialWin)}`;
 
       toast({ title: "Bet Placed Successfully", description: winMsg, variant: "success" });
+      // A bet debits the wallet and adds a row to "My Bets" — refresh both caches
+      // immediately so the balance shown in the shell is never stale.
+      queryClient.invalidateQueries({ queryKey: getGetMyWalletQueryKey() });
+      queryClient.invalidateQueries({ queryKey: ["/api/wallet"] });
+      queryClient.invalidateQueries({ queryKey: getGetMyBetsQueryKey() });
+      queryClient.invalidateQueries({ queryKey: ["myBets"] });
       clearSlip();
     } catch (err: any) {
       toast({ title: "Failed to place bet", description: err.message || "An error occurred.", variant: "destructive" });

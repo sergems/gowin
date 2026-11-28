@@ -22,6 +22,8 @@ backup2.sql
 database.sql
 *.sql.gz
 *.dump
+backups/
+*.err
 
 # ── Editor & OS artefacts ─────────────────────────────────────────────────────
 .vscode

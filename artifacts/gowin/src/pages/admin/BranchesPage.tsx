@@ -43,8 +43,8 @@ interface BranchMember {
 const emptyForm = { name: "", code: "", country: "", city: "", address: "", phone: "", email: "" };
 
 const ROLE_META: Record<string, { label: string; color: string; icon: typeof ShieldCheck }> = {
-  branch_admin: { label: "Branch Admin", color: "bg-blue-600 text-white", icon: ShieldCheck },
-  agent:        { label: "Agent",        color: "bg-violet-600 text-white", icon: Target },
+  branch_admin: { label: "Branch Admin", color: "bg-blue-600 text-foreground", icon: ShieldCheck },
+  agent:        { label: "Agent",        color: "bg-sky-600 text-foreground", icon: Target },
 };
 
 function MembersList({ branchId, token }: { branchId: number; token: string | null }) {
@@ -59,12 +59,12 @@ function MembersList({ branchId, token }: { branchId: number; token: string | nu
   const members = data?.members ?? [];
 
   if (isLoading) {
-    return <div className="px-5 py-4 text-sm text-zinc-400">{t("branches.loading_members")}</div>;
+    return <div className="px-5 py-4 text-sm text-muted-foreground">{t("branches.loading_members")}</div>;
   }
 
   if (members.length === 0) {
     return (
-      <div className="px-5 py-4 text-sm text-zinc-500 text-center">
+      <div className="px-5 py-4 text-sm text-muted-foreground text-center">
         {t("branches.no_members")}
         <br />
         <span className="text-xs">{t("branches.members_assign_hint")}</span>
@@ -78,59 +78,59 @@ function MembersList({ branchId, token }: { branchId: number; token: string | nu
   const totalBets = members.reduce((s, m) => s + m.betsPlaced, 0);
 
   return (
-    <div className="border-t border-zinc-700">
-      <div className="grid grid-cols-4 gap-px bg-zinc-700">
+    <div className="border-t border-border">
+      <div className="grid grid-cols-4 gap-px bg-border">
         {[
           { label: t("branches.branch_admins"), value: branchAdmins.length, icon: ShieldCheck, color: "text-blue-400" },
-          { label: t("branches.agents"),        value: agents.length,        icon: Target,      color: "text-violet-400" },
+          { label: t("branches.agents"),        value: agents.length,        icon: Target,      color: "text-sky-400" },
           { label: t("branches.bets_placed"),   value: totalBets,            icon: BarChart3,   color: "text-yellow-400" },
-          { label: t("branches.total_turnover"), value: formatCurrency(totalTurnover), icon: DollarSign, color: "text-emerald-400" },
+          { label: t("branches.total_turnover"), value: formatCurrency(totalTurnover), icon: DollarSign, color: "text-primary" },
         ].map(({ label, value, icon: Icon, color }) => (
-          <div key={label} className="bg-zinc-800/80 px-4 py-3 flex items-center gap-3">
+          <div key={label} className="bg-card/80 px-4 py-3 flex items-center gap-3">
             <Icon className={`w-4 h-4 ${color} shrink-0`} />
             <div>
-              <p className="text-xs text-zinc-500">{label}</p>
+              <p className="text-xs text-muted-foreground">{label}</p>
               <p className={`text-sm font-bold ${color}`}>{value}</p>
             </div>
           </div>
         ))}
       </div>
 
-      <div className="divide-y divide-zinc-700/50">
+      <div className="divide-y divide-border/50">
         {members.map((m) => {
-          const meta = ROLE_META[m.role] ?? { label: m.role, color: "bg-zinc-600 text-white", icon: Users };
+          const meta = ROLE_META[m.role] ?? { label: m.role, color: "bg-muted text-foreground", icon: Users };
           const displayName = [m.firstName, m.lastName].filter(Boolean).join(" ") || m.username;
           return (
-            <div key={m.id} className={`flex items-center gap-4 px-5 py-3 hover:bg-zinc-700/30 transition-colors ${m.disabled ? "opacity-50" : ""}`}>
-              <div className="w-8 h-8 rounded-full bg-zinc-700 flex items-center justify-center text-sm font-bold text-zinc-300 shrink-0">
+            <div key={m.id} className={`flex items-center gap-4 px-5 py-3 hover:bg-accent/30 transition-colors ${m.disabled ? "opacity-50" : ""}`}>
+              <div className="w-8 h-8 rounded-full bg-border flex items-center justify-center text-sm font-bold text-foreground shrink-0">
                 {displayName.charAt(0).toUpperCase()}
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="text-sm font-semibold text-white truncate">{displayName}</span>
+                  <span className="text-sm font-semibold text-foreground truncate">{displayName}</span>
                   <Badge className={`text-[10px] px-1.5 py-0.5 ${meta.color}`}>{meta.label}</Badge>
                   {m.disabled && <Badge variant="destructive" className="text-[10px] px-1.5 py-0.5">{t("branches.blocked")}</Badge>}
                 </div>
-                <p className="text-xs text-zinc-400 truncate">{m.email}</p>
+                <p className="text-xs text-muted-foreground truncate">{m.email}</p>
               </div>
               <div className="hidden md:flex items-center gap-6 text-right shrink-0">
                 {m.role === "agent" && (
                   <div>
-                    <p className="text-xs text-zinc-500">{t("branches.commission")}</p>
-                    <p className="text-sm font-semibold text-zinc-200">{m.commissionRate}%</p>
+                    <p className="text-xs text-muted-foreground">{t("branches.commission")}</p>
+                    <p className="text-sm font-semibold text-foreground">{m.commissionRate}%</p>
                   </div>
                 )}
                 <div>
-                  <p className="text-xs text-zinc-500">{t("branches.bets")}</p>
-                  <p className="text-sm font-semibold text-zinc-200">{m.betsPlaced}</p>
+                  <p className="text-xs text-muted-foreground">{t("branches.bets")}</p>
+                  <p className="text-sm font-semibold text-foreground">{m.betsPlaced}</p>
                 </div>
                 <div>
-                  <p className="text-xs text-zinc-500">{t("branches.turnover")}</p>
-                  <p className="text-sm font-semibold text-emerald-400">{formatCurrency(m.turnover)}</p>
+                  <p className="text-xs text-muted-foreground">{t("branches.turnover")}</p>
+                  <p className="text-sm font-semibold text-primary">{formatCurrency(m.turnover)}</p>
                 </div>
                 <div>
-                  <p className="text-xs text-zinc-500">{t("branches.since")}</p>
-                  <p className="text-xs text-zinc-400">{format(new Date(m.createdAt), "MMM d, yyyy")}</p>
+                  <p className="text-xs text-muted-foreground">{t("branches.since")}</p>
+                  <p className="text-xs text-muted-foreground">{format(new Date(m.createdAt), "MMM d, yyyy")}</p>
                 </div>
               </div>
             </div>
@@ -138,8 +138,8 @@ function MembersList({ branchId, token }: { branchId: number; token: string | nu
         })}
       </div>
 
-      <div className="px-5 py-2.5 bg-zinc-800/30 border-t border-zinc-700/50">
-        <p className="text-xs text-zinc-500">{t("branches.members_footer")}</p>
+      <div className="px-5 py-2.5 bg-card/30 border-t border-border/50">
+        <p className="text-xs text-muted-foreground">{t("branches.members_footer")}</p>
       </div>
     </div>
   );
@@ -234,15 +234,15 @@ export default function BranchesPage() {
     <div className="p-6 max-w-6xl mx-auto">
       <div className="flex justify-between items-start gap-3 mb-6">
         <div className="min-w-0">
-          <h1 className="text-xl sm:text-2xl font-bold text-white flex items-center gap-2">
-            <Building2 className="w-6 h-6 sm:w-7 sm:h-7 text-emerald-400 shrink-0" />
+          <h1 className="text-xl sm:text-2xl font-bold text-foreground flex items-center gap-2">
+            <Building2 className="w-6 h-6 sm:w-7 sm:h-7 text-primary shrink-0" />
             {t("branches.title")}
           </h1>
-          <p className="text-zinc-400 mt-1 text-sm">{t("branches.desc")}</p>
+          <p className="text-muted-foreground mt-1 text-sm">{t("branches.desc")}</p>
         </div>
         <button
           onClick={() => { setShowCreate(true); setForm(emptyForm); setError(""); }}
-          className="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-2 rounded-lg text-sm font-medium transition-colors shrink-0">
+          className="flex items-center gap-1.5 bg-primary hover:bg-primary text-foreground px-3 py-2 rounded-lg text-sm font-medium transition-colors shrink-0">
           <Plus className="w-4 h-4" />
           <span className="hidden xs:inline">{t("branches.new")}</span>
           <span className="xs:hidden">New</span>
@@ -250,59 +250,59 @@ export default function BranchesPage() {
       </div>
 
       {tempCred && (
-        <div className="bg-emerald-900/30 border border-emerald-700 rounded-xl p-4 mb-6">
+        <div className="bg-primary/10 border border-primary/40 rounded-xl p-4 mb-6">
           <div className="flex justify-between items-start">
             <div>
-              <p className="font-semibold text-emerald-300 mb-2">{t("branches.admin_created")}</p>
-              <p className="text-sm text-zinc-300">Username: <span className="font-mono text-white">{tempCred.username}</span></p>
-              <p className="text-sm text-zinc-300">Email: <span className="font-mono text-white">{tempCred.email}</span></p>
-              <p className="text-sm text-zinc-300">Temp Password: <span className="font-mono text-yellow-300 text-base">{tempCred.tempPassword}</span></p>
-              <p className="text-xs text-zinc-500 mt-1">{t("branches.share_hint")}</p>
+              <p className="font-semibold text-primary mb-2">{t("branches.admin_created")}</p>
+              <p className="text-sm text-foreground">Username: <span className="font-mono text-foreground">{tempCred.username}</span></p>
+              <p className="text-sm text-foreground">Email: <span className="font-mono text-foreground">{tempCred.email}</span></p>
+              <p className="text-sm text-foreground">Temp Password: <span className="font-mono text-yellow-300 text-base">{tempCred.tempPassword}</span></p>
+              <p className="text-xs text-muted-foreground mt-1">{t("branches.share_hint")}</p>
             </div>
-            <button onClick={() => setTempCred(null)} className="text-zinc-400 hover:text-white">✕</button>
+            <button onClick={() => setTempCred(null)} className="text-muted-foreground hover:text-foreground">✕</button>
           </div>
         </div>
       )}
 
       {isLoading ? (
-        <div className="text-zinc-400 text-center py-16">{t("branches.loading")}</div>
+        <div className="text-muted-foreground text-center py-16">{t("branches.loading")}</div>
       ) : branches.length === 0 ? (
-        <div className="text-center py-16 text-zinc-500">
+        <div className="text-center py-16 text-muted-foreground">
           <Building2 className="w-12 h-12 mx-auto mb-3 opacity-30" />
           <p>{t("branches.none")}</p>
         </div>
       ) : (
         <div className="space-y-4">
           {branches.map((b) => (
-            <div key={b.id} className="group bg-zinc-900 border border-zinc-800 rounded-2xl overflow-hidden hover:border-zinc-700 transition-all duration-200 shadow-lg shadow-black/20">
+            <div key={b.id} className="group bg-accent/30 border border-card rounded-2xl overflow-hidden hover:border-border transition-all duration-200 shadow-lg shadow-black/20">
 
               {/* ── Header ── */}
               <div className="px-5 pt-5 pb-4 flex items-start justify-between gap-4">
                 <div className="flex items-center gap-3.5 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center shrink-0">
-                    <Building2 className="w-5 h-5 text-emerald-400" />
+                  <div className="w-10 h-10 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0">
+                    <Building2 className="w-5 h-5 text-primary" />
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="font-bold text-white text-base whitespace-nowrap">{b.name}</h3>
-                      <span className="font-mono text-[10px] bg-zinc-800 text-zinc-500 border border-zinc-700 px-1.5 py-0.5 rounded-md tracking-wider">{b.code}</span>
-                      <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold tracking-wide ${b.status === "active" ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/25" : "bg-red-500/15 text-red-400 border border-red-500/25"}`}>
+                      <h3 className="font-bold text-foreground text-base whitespace-nowrap">{b.name}</h3>
+                      <span className="font-mono text-[10px] bg-card text-muted-foreground border border-border px-1.5 py-0.5 rounded-md tracking-wider">{b.code}</span>
+                      <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold tracking-wide ${b.status === "active" ? "bg-primary/15 text-primary border border-primary/25" : "bg-red-500/15 text-red-400 border border-red-500/25"}`}>
                         {b.status.toUpperCase()}
                       </span>
                     </div>
                     {/* Contact line */}
                     <div className="flex items-center gap-3 mt-1.5 flex-wrap">
-                      <span className="flex items-center gap-1 text-[11px] text-zinc-500">
+                      <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
                         <MapPin className="w-3 h-3 shrink-0" />
                         {b.city}, {b.country}{b.address ? ` · ${b.address}` : ""}
                       </span>
                       {b.phone && (
-                        <span className="flex items-center gap-1 text-[11px] text-zinc-500">
+                        <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
                           <Phone className="w-3 h-3 shrink-0" />{b.phone}
                         </span>
                       )}
                       {b.email && (
-                        <span className="flex items-center gap-1 text-[11px] text-zinc-500">
+                        <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
                           <Mail className="w-3 h-3 shrink-0" />{b.email}
                         </span>
                       )}
@@ -311,25 +311,25 @@ export default function BranchesPage() {
                 </div>
                 <div className="flex items-center gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
                   <button onClick={() => openEdit(b)}
-                    className="p-1.5 rounded-lg hover:bg-zinc-800 text-zinc-600 hover:text-zinc-200 transition-colors" title="Edit">
+                    className="p-1.5 rounded-lg hover:bg-card text-muted-foreground hover:text-foreground transition-colors" title="Edit">
                     <Pencil className="w-3.5 h-3.5" />
                   </button>
                   <button onClick={async () => { if (await confirm(`Delete branch "${b.name}"?`, { variant: "destructive", confirmLabel: "Delete", cancelLabel: "Cancel" })) deleteMut.mutate(b.id); }}
-                    className="p-1.5 rounded-lg hover:bg-zinc-800 text-zinc-600 hover:text-red-400 transition-colors" title="Delete">
+                    className="p-1.5 rounded-lg hover:bg-card text-muted-foreground hover:text-red-400 transition-colors" title="Delete">
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>
 
               {/* ── Stats bar ── */}
-              <div className="mx-5 mb-4 grid grid-cols-2 divide-x divide-zinc-800 bg-zinc-800/40 border border-zinc-800 rounded-xl overflow-hidden">
+              <div className="mx-5 mb-4 grid grid-cols-2 divide-x divide-card bg-card/40 border border-card rounded-xl overflow-hidden">
                 <div className="px-4 py-3">
-                  <p className="text-[10px] font-medium text-zinc-500 uppercase tracking-widest mb-0.5">Balance</p>
-                  <p className="text-lg font-black text-emerald-400 leading-none">{formatCurrency(parseFloat(String(b.balance ?? "0")))}</p>
+                  <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-widest mb-0.5">Balance</p>
+                  <p className="text-lg font-black text-primary leading-none">{formatCurrency(parseFloat(String(b.balance ?? "0")))}</p>
                 </div>
                 <div className="px-4 py-3">
-                  <p className="text-[10px] font-medium text-zinc-500 uppercase tracking-widest mb-0.5">Members</p>
-                  <p className="text-lg font-black text-white leading-none">{b.agentCount}</p>
+                  <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-widest mb-0.5">Members</p>
+                  <p className="text-lg font-black text-foreground leading-none">{b.agentCount}</p>
                 </div>
               </div>
 
@@ -337,7 +337,7 @@ export default function BranchesPage() {
               <div className="px-5 pb-5 grid grid-cols-4 gap-2">
                 <button
                   onClick={() => { setCreditBranch(b); setCreditAmount(""); setCreditNotes(""); setError(""); }}
-                  className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 text-xs font-semibold transition-all border border-emerald-500/20 hover:border-emerald-500/40"
+                  className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-primary/10 hover:bg-primary/20 text-primary text-xs font-semibold transition-all border border-primary/20 hover:border-primary/40"
                 >
                   <ArrowUpCircle className="w-3.5 h-3.5" />
                   {t("branches.credit")}
@@ -351,14 +351,14 @@ export default function BranchesPage() {
                 </button>
                 <button
                   onClick={() => setShowAddAdmin(b.id)}
-                  className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700/80 text-zinc-400 hover:text-zinc-100 text-xs font-semibold transition-all border border-zinc-700/60"
+                  className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-card hover:bg-accent/80 text-muted-foreground hover:text-foreground text-xs font-semibold transition-all border border-border/60"
                 >
                   <UserPlus className="w-3.5 h-3.5" />
                   Add Admin
                 </button>
                 <button
                   onClick={() => toggleExpand(b.id)}
-                  className={`flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-semibold transition-all border ${expandedId === b.id ? "bg-zinc-700 border-zinc-600 text-white" : "bg-zinc-800 border-zinc-700/60 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-700/80"}`}
+                  className={`flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-semibold transition-all border ${expandedId === b.id ? "bg-border border-muted text-foreground" : "bg-card border-border/60 text-muted-foreground hover:text-foreground hover:bg-accent/80"}`}
                 >
                   <Users className="w-3.5 h-3.5" />
                   {expandedId === b.id ? "Hide" : t("branches.members")}
@@ -374,17 +374,17 @@ export default function BranchesPage() {
       {/* Create/Edit modal */}
       {(showCreate || editBranch) && (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-          <div className="bg-zinc-900 border border-zinc-700 rounded-2xl p-6 w-full max-w-md max-h-[90vh] overflow-y-auto">
-            <h2 className="text-xl font-bold text-white mb-4">
+          <div className="bg-accent/30 border border-border rounded-2xl p-6 w-full max-w-md max-h-[90vh] overflow-y-auto">
+            <h2 className="text-xl font-bold text-foreground mb-4">
               {editBranch ? t("branches.edit_title") : t("branches.new_title")}
             </h2>
             {error && <p className="text-red-400 text-sm mb-3 bg-red-900/20 rounded-lg px-3 py-2">{error}</p>}
             <div className="space-y-3">
               {formFields.map(({ key, label, placeholder, disabled }) => (
                 <div key={key}>
-                  <label className="text-xs text-zinc-400 mb-1 block">{label}</label>
+                  <label className="text-xs text-muted-foreground mb-1 block">{label}</label>
                   <input
-                    className="w-full bg-zinc-800 border border-zinc-600 rounded-lg px-3 py-2 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500 disabled:opacity-50"
+                    className="w-full bg-card border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary disabled:opacity-50"
                     placeholder={placeholder}
                     disabled={disabled}
                     value={(form as any)[key]}
@@ -394,9 +394,9 @@ export default function BranchesPage() {
               ))}
               {editBranch && (
                 <div>
-                  <label className="text-xs text-zinc-400 mb-1 block">{t("branches.status")}</label>
+                  <label className="text-xs text-muted-foreground mb-1 block">{t("branches.status")}</label>
                   <select
-                    className="w-full bg-zinc-800 border border-zinc-600 rounded-lg px-3 py-2 text-sm text-white"
+                    className="w-full bg-card border border-border rounded-lg px-3 py-2 text-sm text-foreground"
                     value={editBranch.status}
                     onChange={(e) => setEditBranch((b) => b ? { ...b, status: e.target.value as any } : b)}
                   >
@@ -408,7 +408,7 @@ export default function BranchesPage() {
             </div>
             <div className="flex gap-3 mt-5">
               <button onClick={() => { setShowCreate(false); setEditBranch(null); setError(""); }}
-                className="flex-1 px-4 py-2 rounded-lg border border-zinc-600 text-zinc-300 hover:bg-zinc-800 text-sm">
+                className="flex-1 px-4 py-2 rounded-lg border border-muted text-foreground hover:bg-card text-sm">
                 {t("common.cancel")}
               </button>
               <button
@@ -417,7 +417,7 @@ export default function BranchesPage() {
                   else createMut.mutate(form);
                 }}
                 disabled={createMut.isPending || updateMut.isPending}
-                className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-lg text-sm font-medium disabled:opacity-50">
+                className="flex-1 bg-primary hover:bg-primary text-foreground px-4 py-2 rounded-lg text-sm font-medium disabled:opacity-50">
                 {editBranch ? t("branches.save") : t("branches.create")}
               </button>
             </div>
@@ -428,14 +428,14 @@ export default function BranchesPage() {
       {/* Credit Branch modal */}
       {creditBranch && (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-          <div className="bg-zinc-900 border border-zinc-700 rounded-2xl p-6 w-full max-w-md">
-            <h2 className="text-xl font-bold text-white mb-1">{t("branches.credit_title")}</h2>
-            <p className="text-sm text-zinc-400 mb-1">{t("branches.branch_label")}: <span className="text-white font-medium">{creditBranch.name}</span></p>
-            <p className="text-sm text-zinc-400 mb-4">{t("branches.current_balance")}: <span className="text-emerald-400 font-bold">{formatCurrency(parseFloat(String(creditBranch.balance ?? "0")))}</span></p>
+          <div className="bg-accent/30 border border-border rounded-2xl p-6 w-full max-w-md">
+            <h2 className="text-xl font-bold text-foreground mb-1">{t("branches.credit_title")}</h2>
+            <p className="text-sm text-muted-foreground mb-1">{t("branches.branch_label")}: <span className="text-foreground font-medium">{creditBranch.name}</span></p>
+            <p className="text-sm text-muted-foreground mb-4">{t("branches.current_balance")}: <span className="text-primary font-bold">{formatCurrency(parseFloat(String(creditBranch.balance ?? "0")))}</span></p>
             {error && <p className="text-red-400 text-sm mb-3 bg-red-900/20 rounded-lg px-3 py-2">{error}</p>}
             <div className="space-y-3">
               <div>
-                <label className="text-xs text-zinc-400 mb-1 block">{t("branches.amount")}</label>
+                <label className="text-xs text-muted-foreground mb-1 block">{t("branches.amount")}</label>
                 <input
                   type="number"
                   min="0.01"
@@ -443,24 +443,24 @@ export default function BranchesPage() {
                   placeholder="e.g. 5000.00"
                   value={creditAmount}
                   onChange={e => setCreditAmount(e.target.value)}
-                  className="w-full bg-zinc-800 border border-zinc-600 rounded-lg px-3 py-2 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500"
+                  className="w-full bg-card border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary"
                 />
               </div>
               <div>
-                <label className="text-xs text-zinc-400 mb-1 block">{t("branches.notes")}</label>
+                <label className="text-xs text-muted-foreground mb-1 block">{t("branches.notes")}</label>
                 <input
                   type="text"
                   placeholder="e.g. Weekly float allocation"
                   value={creditNotes}
                   onChange={e => setCreditNotes(e.target.value)}
-                  className="w-full bg-zinc-800 border border-zinc-600 rounded-lg px-3 py-2 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500"
+                  className="w-full bg-card border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary"
                 />
               </div>
             </div>
             <div className="flex gap-3 mt-5">
               <button
                 onClick={() => { setCreditBranch(null); setError(""); }}
-                className="flex-1 px-4 py-2 rounded-lg border border-zinc-600 text-zinc-300 hover:bg-zinc-800 text-sm">
+                className="flex-1 px-4 py-2 rounded-lg border border-muted text-foreground hover:bg-card text-sm">
                 {t("common.cancel")}
               </button>
               <button
@@ -484,7 +484,7 @@ export default function BranchesPage() {
                     setCreditLoading(false);
                   }
                 }}
-                className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-lg text-sm font-medium disabled:opacity-50">
+                className="flex-1 bg-primary hover:bg-primary text-foreground px-4 py-2 rounded-lg text-sm font-medium disabled:opacity-50">
                 {creditLoading ? t("branches.crediting") : t("branches.credit_balance")}
               </button>
             </div>
@@ -495,14 +495,14 @@ export default function BranchesPage() {
       {/* Debit Branch modal */}
       {debitBranch && (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-          <div className="bg-zinc-900 border border-zinc-700 rounded-2xl p-6 w-full max-w-md">
-            <h2 className="text-xl font-bold text-white mb-1">{t("branches.debit_title")}</h2>
-            <p className="text-sm text-zinc-400 mb-1">{t("branches.branch_label")}: <span className="text-white font-medium">{debitBranch.name}</span></p>
-            <p className="text-sm text-zinc-400 mb-4">{t("branches.current_balance")}: <span className="text-emerald-400 font-bold">{formatCurrency(parseFloat(String(debitBranch.balance ?? "0")))}</span></p>
+          <div className="bg-accent/30 border border-border rounded-2xl p-6 w-full max-w-md">
+            <h2 className="text-xl font-bold text-foreground mb-1">{t("branches.debit_title")}</h2>
+            <p className="text-sm text-muted-foreground mb-1">{t("branches.branch_label")}: <span className="text-foreground font-medium">{debitBranch.name}</span></p>
+            <p className="text-sm text-muted-foreground mb-4">{t("branches.current_balance")}: <span className="text-primary font-bold">{formatCurrency(parseFloat(String(debitBranch.balance ?? "0")))}</span></p>
             {error && <p className="text-red-400 text-sm mb-3 bg-red-900/20 rounded-lg px-3 py-2">{error}</p>}
             <div className="space-y-3">
               <div>
-                <label className="text-xs text-zinc-400 mb-1 block">{t("branches.amount")}</label>
+                <label className="text-xs text-muted-foreground mb-1 block">{t("branches.amount")}</label>
                 <input
                   type="number"
                   min="0.01"
@@ -510,24 +510,24 @@ export default function BranchesPage() {
                   placeholder="e.g. 500.00"
                   value={debitAmount}
                   onChange={e => setDebitAmount(e.target.value)}
-                  className="w-full bg-zinc-800 border border-zinc-600 rounded-lg px-3 py-2 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-red-500"
+                  className="w-full bg-card border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-red-500"
                 />
               </div>
               <div>
-                <label className="text-xs text-zinc-400 mb-1 block">{t("branches.notes")}</label>
+                <label className="text-xs text-muted-foreground mb-1 block">{t("branches.notes")}</label>
                 <input
                   type="text"
                   placeholder="e.g. Funds recovery"
                   value={debitNotes}
                   onChange={e => setDebitNotes(e.target.value)}
-                  className="w-full bg-zinc-800 border border-zinc-600 rounded-lg px-3 py-2 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-red-500"
+                  className="w-full bg-card border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-red-500"
                 />
               </div>
             </div>
             <div className="flex gap-3 mt-5">
               <button
                 onClick={() => { setDebitBranch(null); setError(""); }}
-                className="flex-1 px-4 py-2 rounded-lg border border-zinc-600 text-zinc-300 hover:bg-zinc-800 text-sm">
+                className="flex-1 px-4 py-2 rounded-lg border border-muted text-foreground hover:bg-card text-sm">
                 {t("common.cancel")}
               </button>
               <button
@@ -551,7 +551,7 @@ export default function BranchesPage() {
                     setDebitLoading(false);
                   }
                 }}
-                className="flex-1 bg-red-600 hover:bg-red-500 text-white px-4 py-2 rounded-lg text-sm font-medium disabled:opacity-50">
+                className="flex-1 bg-red-600 hover:bg-red-500 text-foreground px-4 py-2 rounded-lg text-sm font-medium disabled:opacity-50">
                 {debitLoading ? t("branches.debiting") : t("branches.debit_balance")}
               </button>
             </div>
@@ -562,21 +562,21 @@ export default function BranchesPage() {
       {/* Add Admin modal */}
       {showAddAdmin !== null && (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-          <div className="bg-zinc-900 border border-zinc-700 rounded-2xl p-6 w-full max-w-md">
-            <h2 className="text-xl font-bold text-white mb-1">{t("branches.create_admin")}</h2>
-            <p className="text-sm text-zinc-400 mb-4">
-              {t("branches.for_branch")}: <span className="text-white">{branches.find((b) => b.id === showAddAdmin)?.name}</span>
+          <div className="bg-accent/30 border border-border rounded-2xl p-6 w-full max-w-md">
+            <h2 className="text-xl font-bold text-foreground mb-1">{t("branches.create_admin")}</h2>
+            <p className="text-sm text-muted-foreground mb-4">
+              {t("branches.for_branch")}: <span className="text-foreground">{branches.find((b) => b.id === showAddAdmin)?.name}</span>
             </p>
-            <p className="text-xs text-zinc-500 mb-4 bg-zinc-800 rounded-lg p-3">
+            <p className="text-xs text-muted-foreground mb-4 bg-card rounded-lg p-3">
               {t("branches.create_admin_hint")}
             </p>
             {error && <p className="text-red-400 text-sm mb-3 bg-red-900/20 rounded-lg px-3 py-2">{error}</p>}
             <div className="space-y-3">
               {adminFormFields.map(({ key, label, placeholder }) => (
                 <div key={key}>
-                  <label className="text-xs text-zinc-400 mb-1 block">{label}</label>
+                  <label className="text-xs text-muted-foreground mb-1 block">{label}</label>
                   <input
-                    className="w-full bg-zinc-800 border border-zinc-600 rounded-lg px-3 py-2 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500"
+                    className="w-full bg-card border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary"
                     placeholder={placeholder}
                     value={(adminForm as any)[key]}
                     onChange={(e) => setAdminForm((f) => ({ ...f, [key]: e.target.value }))}
@@ -586,13 +586,13 @@ export default function BranchesPage() {
             </div>
             <div className="flex gap-3 mt-5">
               <button onClick={() => { setShowAddAdmin(null); setError(""); }}
-                className="flex-1 px-4 py-2 rounded-lg border border-zinc-600 text-zinc-300 hover:bg-zinc-800 text-sm">
+                className="flex-1 px-4 py-2 rounded-lg border border-muted text-foreground hover:bg-card text-sm">
                 {t("common.cancel")}
               </button>
               <button
                 onClick={() => addAdminMut.mutate({ branchId: showAddAdmin!, body: adminForm })}
                 disabled={addAdminMut.isPending}
-                className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-lg text-sm font-medium disabled:opacity-50">
+                className="flex-1 bg-primary hover:bg-primary text-foreground px-4 py-2 rounded-lg text-sm font-medium disabled:opacity-50">
                 {t("branches.create_admin")}
               </button>
             </div>

@@ -1,8 +1,10 @@
 import { Router } from "express";
 import { db, fixturesTable, betsTable, betSelectionsTable, walletsTable, transactionsTable } from "@workspace/db";
-import { eq, and, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import { requireAdminOrManager, type AuthRequest } from "../middlewares/auth";
 import { SettleFixtureParams, SettleFixtureBody } from "@workspace/api-zod";
+import { getSelectionOutcome } from "../lib/autoSettle";
+import { UP_SELECTIONS, evaluateUpCondition } from "../lib/upMarkets";
 
 const router = Router();
 
@@ -19,102 +21,141 @@ router.post("/fixtures/:id/settle", requireAdminOrManager, async (req: AuthReque
   }
 
   const { scoreHome, scoreAway } = parsed.data;
+  const fixtureId = params.data.id;
 
-  // Update fixture
-  await db.update(fixturesTable).set({
-    status: "finished",
-    scoreHome,
-    scoreAway,
-  }).where(eq(fixturesTable.id, params.data.id));
+  const result = await db.transaction(async (tx) => {
+    // Idempotent fixture update — a concurrent settle cannot rewrite the score.
+    await tx
+      .update(fixturesTable)
+      .set({ status: "finished", scoreHome, scoreAway })
+      .where(and(eq(fixturesTable.id, fixtureId), ne(fixturesTable.status, "finished")));
 
-  // Find pending bet selections for this fixture
-  const selections = await db
-    .select()
-    .from(betSelectionsTable)
-    .where(eq(betSelectionsTable.fixtureId, params.data.id));
+    // Every bet with a leg on this fixture must be re-evaluated using ALL its legs.
+    const targetSelections = await tx
+      .select()
+      .from(betSelectionsTable)
+      .where(eq(betSelectionsTable.fixtureId, fixtureId));
 
-  const betIds = [...new Set(selections.map((s) => s.betId))];
-  if (betIds.length === 0) {
-    res.json({ betsSettled: 0, betsWon: 0, betsLost: 0, totalPayout: 0 });
-    return;
-  }
-
-  // Only settle pending bets
-  const pendingBets = await db
-    .select()
-    .from(betsTable)
-    .where(and(inArray(betsTable.id, betIds), eq(betsTable.status, "pending")));
-
-  let betsWon = 0;
-  let betsLost = 0;
-  let totalPayout = 0;
-
-  function selectionWon(sel: string, market: string): boolean {
-    const total = scoreHome + scoreAway;
-    if (market === "1X2" || market === "Match Result") {
-      if (scoreHome > scoreAway) return sel === "Home" || sel === "Home Win";
-      if (scoreAway > scoreHome) return sel === "Away" || sel === "Away Win";
-      return sel === "Draw";
+    const betIds = [...new Set(targetSelections.map((s) => s.betId))];
+    if (betIds.length === 0) {
+      return { betsSettled: 0, betsWon: 0, betsLost: 0, totalPayout: 0 };
     }
-    if (market === "Double Chance") {
-      if (sel === "1X") return scoreHome >= scoreAway;
-      if (sel === "X2") return scoreAway >= scoreHome;
-      if (sel === "12") return scoreHome !== scoreAway;
-      return false;
+
+    const pendingBets = await tx
+      .select()
+      .from(betsTable)
+      .where(and(inArray(betsTable.id, betIds), eq(betsTable.status, "pending")));
+
+    if (pendingBets.length === 0) {
+      return { betsSettled: 0, betsWon: 0, betsLost: 0, totalPayout: 0 };
     }
-    if (market === "Both Teams To Score") {
-      const both = scoreHome > 0 && scoreAway > 0;
-      return sel === "Yes" ? both : !both;
-    }
-    const ou = market.match(/^Over\/Under (\d+(?:\.\d+)?)$/);
-    if (ou) {
-      const line = parseFloat(ou[1]!);
-      if (sel.startsWith("Over")) return total > line;
-      if (sel.startsWith("Under")) return total < line;
-    }
-    return false;
-  }
 
-  for (const bet of pendingBets) {
-    const betSelections = selections.filter((s) => s.betId === bet.id);
+    const allBetSelections = await tx
+      .select()
+      .from(betSelectionsTable)
+      .where(inArray(betSelectionsTable.betId, betIds));
 
-    // A bet wins only if ALL selections are correct (accumulator logic)
-    const allWon = betSelections.every((s) => selectionWon(s.selection, s.market));
+    const otherFixtureIds = [...new Set(allBetSelections.map((s) => s.fixtureId))];
+    const fixtures = await tx
+      .select()
+      .from(fixturesTable)
+      .where(and(inArray(fixturesTable.id, otherFixtureIds), isNotNull(fixturesTable.scoreHome)));
+    const fixtureMap = Object.fromEntries(fixtures.map((f) => [f.id, f]));
 
-    if (allWon) {
-      await db.update(betsTable).set({ status: "won" }).where(eq(betsTable.id, bet.id));
-      const payout = parseFloat(bet.potentialWin);
-      totalPayout += payout;
-      betsWon++;
+    let betsWon = 0;
+    let betsLost = 0;
+    let totalPayout = 0;
 
-      // Credit wallet
-      const [wallet] = await db
-        .select()
-        .from(walletsTable)
-        .where(eq(walletsTable.userId, bet.userId))
-        .limit(1);
-      if (wallet) {
-        const newBalance = parseFloat(wallet.balance) + payout;
-        await db.update(walletsTable).set({ balance: newBalance.toFixed(2) }).where(eq(walletsTable.id, wallet.id));
-        await db.insert(transactionsTable).values({
-          walletId: wallet.id,
-          amount: payout.toFixed(2),
-          type: "bet_won",
-          description: `Bet #${bet.id} won`,
-        });
+    for (const bet of pendingBets) {
+      const selections = allBetSelections.filter((s) => s.betId === bet.id);
+      let hasLoss = false;
+      let hasPending = false;
+      let voidOddsDivisor = 1.0;
+
+      for (const sel of selections) {
+        const fixture = fixtureMap[sel.fixtureId];
+
+        if (UP_SELECTIONS.has(sel.selection)) {
+          if (sel.upWon) continue;
+          if (!fixture) {
+            hasPending = true;
+            continue;
+          }
+          if (
+            fixture.scoreHome !== null &&
+            fixture.scoreAway !== null &&
+            evaluateUpCondition(sel.selection, fixture.scoreHome, fixture.scoreAway)
+          ) {
+            await tx.execute(sql`UPDATE bet_selections SET up_won = TRUE WHERE id = ${sel.id}`);
+            continue;
+          }
+          hasLoss = true;
+          break;
+        }
+
+        if (!fixture || fixture.scoreHome === null || fixture.scoreAway === null) {
+          hasPending = true;
+          continue;
+        }
+        const outcome = getSelectionOutcome(sel.selection, sel.market, fixture.scoreHome, fixture.scoreAway);
+        if (outcome === false) {
+          hasLoss = true;
+          break;
+        }
+        if (outcome === null) {
+          voidOddsDivisor *= parseFloat(sel.odds as string);
+        }
       }
-    } else {
-      await db.update(betsTable).set({ status: "lost" }).where(eq(betsTable.id, bet.id));
-      betsLost++;
-    }
-  }
 
-  res.json({
-    betsSettled: pendingBets.length,
-    betsWon,
-    betsLost,
-    totalPayout,
+      // Other legs are not finished yet — leave the whole accumulator pending.
+      if (hasPending) continue;
+
+      const newStatus = hasLoss ? "lost" : "won";
+      // Conditional claim: only the caller that flips pending→final settles it.
+      const [claimed] = await tx
+        .update(betsTable)
+        .set({ status: newStatus as any })
+        .where(and(eq(betsTable.id, bet.id), eq(betsTable.status, "pending")))
+        .returning();
+      if (!claimed) continue;
+
+      if (hasLoss) {
+        betsLost++;
+        continue;
+      }
+
+      betsWon++;
+      const storedPotentialWin = parseFloat(bet.potentialWin as any);
+      const stake = parseFloat(bet.stake as any);
+      const payout = voidOddsDivisor > 1.0
+        ? Math.max(stake, storedPotentialWin / voidOddsDivisor)
+        : storedPotentialWin;
+      totalPayout += payout;
+      if (!bet.branchId) {
+        const [wallet] = await tx
+          .select()
+          .from(walletsTable)
+          .where(eq(walletsTable.userId, bet.userId))
+          .limit(1);
+        if (wallet) {
+          await tx
+            .update(walletsTable)
+            .set({ balance: sql`${walletsTable.balance} + ${payout.toFixed(2)}` })
+            .where(eq(walletsTable.id, wallet.id));
+          await tx.insert(transactionsTable).values({
+            walletId: wallet.id,
+            amount: payout.toFixed(2),
+            type: "bet_won",
+            description: `Bet #${bet.id} won`,
+          });
+        }
+      }
+    }
+
+    return { betsSettled: betsWon + betsLost, betsWon, betsLost, totalPayout };
   });
+
+  res.json(result);
 });
 
 export default router;

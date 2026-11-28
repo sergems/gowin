@@ -17,9 +17,9 @@ export default function BettingRules() {
           </Link>
           <div className="flex items-center gap-2 flex-1">
             <BookOpen className="w-5 h-5 text-primary" />
-            <h1 className="text-lg font-bold tracking-tight">
+            <span className="text-lg font-bold tracking-tight">
               {fr ? "Règles de Paris" : "Betting Rules"}
-            </h1>
+            </span>
           </div>
         </div>
       </div>
@@ -29,9 +29,9 @@ export default function BettingRules() {
           <p className="text-sm text-muted-foreground mb-2">
             {fr ? `Dernière mise à jour : 1er janvier ${YEAR}` : `Last updated: January 1, ${YEAR}`}
           </p>
-          <h2 className="text-3xl font-black tracking-tight mb-4">
+          <h1 className="text-3xl font-black tracking-tight mb-4">
             {fr ? "Règles de Paris — Go Win RDC" : "Betting Rules — Go Win RDC"}
-          </h2>
+          </h1>
           <p className="text-muted-foreground leading-relaxed">
             {fr
               ? "Les règles suivantes s'appliquent à tous les paris placés sur Go Win RDC. En plaçant un pari, vous acceptez d'être lié par ces règles. Go Win RDC se réserve le droit de modifier ces règles à tout moment ; les versions en vigueur au moment du placement du pari s'appliquent."
@@ -604,7 +604,7 @@ export default function BettingRules() {
         </RuleSection>
 
         {/* Footer */}
-        <div className="border-t border-border pt-8 text-center text-xs text-muted-foreground/60 space-y-2">
+        <div className="border-t border-border pt-8 text-center text-xs text-muted-foreground space-y-2">
           <p>© {YEAR} Go Win RDC. {t("footer.rights")}</p>
           <div className="flex items-center justify-center gap-4">
             <Link href="/privacy" className="hover:text-foreground transition-colors">{t("footer.privacy")}</Link>

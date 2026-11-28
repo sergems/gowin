@@ -3,20 +3,26 @@ import { db, branchesTable, usersTable, walletsTable, betsTable } from "@workspa
 import { eq, count, desc, sum, inArray, or, sql } from "drizzle-orm";
 import { requireAdmin, requireAdminOrManager, type AuthRequest } from "../middlewares/auth";
 import bcrypt from "bcryptjs";
-import { randomBytes } from "crypto";
+import { randomInt } from "crypto";
 
 const router = Router();
+
+function pagination(query: Record<string, unknown>): { limit: number; offset: number; page: number } {
+  const page = Math.max(parseInt(String(query.page ?? "1"), 10) || 1, 1);
+  const limit = Math.min(Math.max(parseInt(String(query.limit ?? "50"), 10) || 50, 1), 200);
+  return { page, limit, offset: (page - 1) * limit };
+}
 
 function generateTempPassword(): string {
   const chars = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
   let result = "";
-  for (let i = 0; i < 10; i++) result += chars[Math.floor(Math.random() * chars.length)];
+  for (let i = 0; i < 10; i++) result += chars[randomInt(chars.length)];
   return result;
 }
 
 async function generatePublicId(): Promise<number> {
   for (let i = 0; i < 20; i++) {
-    const id = Math.floor(Math.random() * 900000) + 100000;
+    const id = randomInt(100000, 1000000);
     const existing = await db.select({ id: usersTable.id }).from(usersTable).where(eq(usersTable.publicId, id)).limit(1);
     if (existing.length === 0) return id;
   }
@@ -24,8 +30,13 @@ async function generatePublicId(): Promise<number> {
 }
 
 // ── GET /admin/branches ───────────────────────────────────────────────────────
-router.get("/admin/branches", requireAdminOrManager, async (_req, res): Promise<void> => {
-  const branches = await db.select().from(branchesTable).orderBy(desc(branchesTable.createdAt));
+router.get("/admin/branches", requireAdminOrManager, async (req, res): Promise<void> => {
+  const { limit, offset, page } = pagination(req.query as Record<string, unknown>);
+  const branches = await db.select().from(branchesTable)
+    .orderBy(desc(branchesTable.createdAt))
+    .limit(limit)
+    .offset(offset);
+  const [{ count: total }] = await db.select({ count: count() }).from(branchesTable);
 
   const withCounts = await Promise.all(branches.map(async (branch) => {
     const [agentCount] = await db.select({ count: count() }).from(usersTable)
@@ -33,7 +44,7 @@ router.get("/admin/branches", requireAdminOrManager, async (_req, res): Promise<
     return { ...branch, agentCount: agentCount.count };
   }));
 
-  res.json({ branches: withCounts });
+  res.json({ branches: withCounts, total, page, limit });
 });
 
 // ── POST /admin/branches ──────────────────────────────────────────────────────
@@ -136,13 +147,28 @@ router.post("/admin/branches/:id/admins", requireAdmin, async (req: AuthRequest,
 
   await db.insert(walletsTable).values({ userId: user.id, balance: "0.00" });
 
-  res.status(201).json({ user: { ...user, tempPassword }, tempPassword });
+  // Whitelist the response — never leak password_hash or other internal columns.
+  res.status(201).json({
+    user: {
+      id: user.id,
+      username: user.username,
+      email: user.email,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      role: user.role,
+      branchId: user.branchId,
+      publicId: user.publicId,
+    },
+    tempPassword,
+  });
 });
 
 // ── GET /admin/branches/:id/members ──────────────────────────────────────────
 router.get("/admin/branches/:id/members", requireAdminOrManager, async (req, res): Promise<void> => {
   const id = parseInt(req.params.id as string);
   if (isNaN(id)) { res.status(400).json({ error: "Invalid branch ID" }); return; }
+  const { limit, offset, page } = pagination(req.query as Record<string, unknown>);
+  const where = eq(usersTable.branchId, id);
 
   const members = await db.select({
     id: usersTable.id,
@@ -154,7 +180,8 @@ router.get("/admin/branches/:id/members", requireAdminOrManager, async (req, res
     commissionRate: usersTable.commissionRate,
     disabled: usersTable.disabled,
     createdAt: usersTable.createdAt,
-  }).from(usersTable).where(eq(usersTable.branchId, id));
+  }).from(usersTable).where(where).limit(limit).offset(offset);
+  const [{ count: total }] = await db.select({ count: count() }).from(usersTable).where(where);
 
   const memberIds = members.map((m) => m.id);
   let statsMap: Record<number, { betsPlaced: number; turnover: number }> = {};
@@ -186,6 +213,9 @@ router.get("/admin/branches/:id/members", requireAdminOrManager, async (req, res
       betsPlaced: statsMap[m.id]?.betsPlaced ?? 0,
       turnover: statsMap[m.id]?.turnover ?? 0,
     })),
+    total,
+    page,
+    limit,
   });
 });
 

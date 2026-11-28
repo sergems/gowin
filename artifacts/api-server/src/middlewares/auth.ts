@@ -1,5 +1,7 @@
 import type { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
+import { eq } from "drizzle-orm";
+import { db, usersTable } from "@workspace/db";
 import { logger } from "../lib/logger";
 
 export interface AuthRequest extends Request {
@@ -26,7 +28,7 @@ export function signToken(userId: number, role: string, branchId?: number | null
   return jwt.sign({ userId, role, branchId: branchId ?? null }, _jwtSecret, { expiresIn: "7d" });
 }
 
-export function requireAuth(req: AuthRequest, res: Response, next: NextFunction): void {
+export async function requireAuth(req: AuthRequest, res: Response, next: NextFunction): Promise<void> {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
     res.status(401).json({ error: "Unauthorized" });
@@ -37,14 +39,47 @@ export function requireAuth(req: AuthRequest, res: Response, next: NextFunction)
     res.status(500).json({ error: "JWT secret not configured — contact administrator" });
     return;
   }
+
+  let userId: number;
   try {
     const payload = jwt.verify(token, _jwtSecret) as { userId: number; role: string; branchId?: number | null };
-    req.userId = payload.userId;
-    req.userRole = payload.role;
-    req.userBranchId = payload.branchId ?? null;
-    next();
+    userId = payload.userId;
   } catch {
     res.status(401).json({ error: "Invalid or expired token" });
+    return;
+  }
+
+  // Always consult the DB: a role change or disable must revoke existing tokens.
+  // Correctness takes priority over caching here.
+  try {
+    const [user] = await db
+      .select({
+        id: usersTable.id,
+        role: usersTable.role,
+        branchId: usersTable.branchId,
+        disabled: usersTable.disabled,
+        disabledReason: usersTable.disabledReason,
+      })
+      .from(usersTable)
+      .where(eq(usersTable.id, userId))
+      .limit(1);
+
+    if (!user) {
+      res.status(401).json({ error: "User not found" });
+      return;
+    }
+    if (user.disabled) {
+      res.status(403).json({ error: "Account is disabled or suspended" });
+      return;
+    }
+
+    req.userId = user.id;
+    req.userRole = user.role;
+    req.userBranchId = user.branchId ?? null;
+    next();
+  } catch (err) {
+    logger.error({ err }, "Auth user lookup failed");
+    res.status(503).json({ error: "Authentication service temporarily unavailable" });
   }
 }
 
@@ -55,6 +90,8 @@ export function requireAdmin(req: AuthRequest, res: Response, next: NextFunction
       return;
     }
     next();
+  }).catch(() => {
+    if (!res.headersSent) res.status(503).json({ error: "Authentication service temporarily unavailable" });
   });
 }
 
@@ -65,6 +102,8 @@ export function requireBranchAdmin(req: AuthRequest, res: Response, next: NextFu
       return;
     }
     next();
+  }).catch(() => {
+    if (!res.headersSent) res.status(503).json({ error: "Authentication service temporarily unavailable" });
   });
 }
 
@@ -75,6 +114,8 @@ export function requireAgent(req: AuthRequest, res: Response, next: NextFunction
       return;
     }
     next();
+  }).catch(() => {
+    if (!res.headersSent) res.status(503).json({ error: "Authentication service temporarily unavailable" });
   });
 }
 
@@ -85,6 +126,8 @@ export function requireBranchOrAdmin(req: AuthRequest, res: Response, next: Next
       return;
     }
     next();
+  }).catch(() => {
+    if (!res.headersSent) res.status(503).json({ error: "Authentication service temporarily unavailable" });
   });
 }
 
@@ -95,6 +138,8 @@ export function requirePayout(req: AuthRequest, res: Response, next: NextFunctio
       return;
     }
     next();
+  }).catch(() => {
+    if (!res.headersSent) res.status(503).json({ error: "Authentication service temporarily unavailable" });
   });
 }
 
@@ -105,6 +150,8 @@ export function requireAdminOrManager(req: AuthRequest, res: Response, next: Nex
       return;
     }
     next();
+  }).catch(() => {
+    if (!res.headersSent) res.status(503).json({ error: "Authentication service temporarily unavailable" });
   });
 }
 
@@ -115,5 +162,7 @@ export function requirePaymentClerk(req: AuthRequest, res: Response, next: NextF
       return;
     }
     next();
+  }).catch(() => {
+    if (!res.headersSent) res.status(503).json({ error: "Authentication service temporarily unavailable" });
   });
 }

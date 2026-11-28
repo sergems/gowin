@@ -1,0 +1,17 @@
+{
+  "name": "GoWin Sportsbook",
+  "short_name": "GoWin",
+  "description": "GoWin Sportsbook — paris sportifs en RDC",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b1220",
+  "theme_color": "#16a34a",
+  "icons": [
+    {
+      "src": "/favicon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

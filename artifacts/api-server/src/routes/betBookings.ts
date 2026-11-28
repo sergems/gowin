@@ -1,13 +1,14 @@
 import { Router } from "express";
 import { db, betBookingsTable, fixturesTable, teamsTable, leaguesTable } from "@workspace/db";
 import { eq, inArray } from "drizzle-orm";
+import { randomInt } from "crypto";
 import type { Request, Response } from "express";
 
 const router = Router();
 
 const CODE_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 function generateCode(): string {
-  return Array.from({ length: 8 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join("");
+  return Array.from({ length: 8 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join("");
 }
 async function uniqueBookingCode(): Promise<string> {
   for (let i = 0; i < 20; i++) {

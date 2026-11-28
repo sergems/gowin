@@ -1,4 +1,4 @@
-import { Link } from "wouter";
+﻿import { Link } from "wouter";
 import { ArrowLeft, Shield } from "lucide-react";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
 
@@ -17,9 +17,9 @@ export default function PrivacyPolicy() {
           </Link>
           <div className="flex items-center gap-2 flex-1">
             <Shield className="w-5 h-5 text-primary" />
-            <h1 className="text-lg font-bold tracking-tight">
+            <span className="text-lg font-bold tracking-tight">
               {fr ? "Politique de confidentialité" : "Privacy Policy"}
-            </h1>
+            </span>
           </div>
         </div>
       </div>
@@ -29,9 +29,9 @@ export default function PrivacyPolicy() {
           <p className="text-sm text-muted-foreground mb-2">
             {fr ? `Dernière mise à jour : 1er janvier ${YEAR}` : `Last updated: January 1, ${YEAR}`}
           </p>
-          <h2 className="text-3xl font-black tracking-tight mb-4">
+          <h1 className="text-3xl font-black tracking-tight mb-4">
             {fr ? "Votre vie privée compte" : "Your Privacy Matters"}
-          </h2>
+          </h1>
           <p className="text-muted-foreground leading-relaxed">
             {fr
               ? "GoWin Sportsbook (« GoWin », « nous ») s'engage à protéger vos informations personnelles. Cette Politique de confidentialité explique les données que nous collectons, comment nous les utilisons et vos droits à cet égard. En utilisant notre plateforme, vous acceptez les pratiques décrites ici."
@@ -108,7 +108,7 @@ export default function PrivacyPolicy() {
             <>
               <p className="text-muted-foreground leading-relaxed mb-3">Nous ne vendons pas vos données personnelles. Nous pouvons les partager avec :</p>
               <ul className="list-disc list-inside space-y-1 text-muted-foreground">
-                <li><strong className="text-foreground">Prestataires de paiement</strong> — pour effectuer des transactions financières (ex. : PawaPay Mobile Money).</li>
+                <li><strong className="text-foreground">Prestataires de paiement</strong> — pour effectuer des transactions financières (ex. : Kelpay Mobile Money).</li>
                 <li><strong className="text-foreground">Autorités réglementaires</strong> — lorsque requis par la loi ou les conditions de licence.</li>
                 <li><strong className="text-foreground">Fournisseurs de services</strong> — des tiers de confiance qui nous aident à exploiter la plateforme, liés par des obligations de confidentialité.</li>
                 <li><strong className="text-foreground">Forces de l'ordre</strong> — sur demande légale valide.</li>
@@ -118,7 +118,7 @@ export default function PrivacyPolicy() {
             <>
               <p className="text-muted-foreground leading-relaxed mb-3">We do not sell your personal data. We may share it with:</p>
               <ul className="list-disc list-inside space-y-1 text-muted-foreground">
-                <li><strong className="text-foreground">Payment processors</strong> — to complete financial transactions (e.g., PawaPay mobile money).</li>
+                <li><strong className="text-foreground">Payment processors</strong> — to complete financial transactions (e.g., Kelpay mobile money).</li>
                 <li><strong className="text-foreground">Regulatory authorities</strong> — where required by law or licensing conditions.</li>
                 <li><strong className="text-foreground">Service providers</strong> — trusted third parties who help us operate the platform, bound by confidentiality obligations.</li>
                 <li><strong className="text-foreground">Law enforcement</strong> — when required by valid legal process.</li>
@@ -208,7 +208,7 @@ export default function PrivacyPolicy() {
           </div>
         </Section>
 
-        <div className="border-t border-border pt-8 text-center text-xs text-muted-foreground/60 space-y-2">
+        <div className="border-t border-border pt-8 text-center text-xs text-muted-foreground space-y-2">
           <p>© {YEAR} GoWin Sportsbook. {t("footer.rights")}</p>
           <div className="flex items-center justify-center gap-4">
             <Link href="/terms" className="hover:text-foreground transition-colors">{t("footer.terms")}</Link>
@@ -224,7 +224,7 @@ export default function PrivacyPolicy() {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="space-y-3">
-      <h3 className="text-lg font-bold text-foreground border-l-2 border-primary pl-3">{title}</h3>
+      <h2 className="text-lg font-bold text-foreground border-l-2 border-primary pl-3">{title}</h2>
       <div className="text-muted-foreground leading-relaxed pl-0">{children}</div>
     </section>
   );

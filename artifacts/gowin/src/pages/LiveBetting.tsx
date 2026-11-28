@@ -428,7 +428,8 @@ export default function LiveBetting() {
     queryKey: ["live-fixtures-initial"],
     queryFn: () => fetch("/api/live/fixtures").then((r) => r.json()),
     staleTime: 15_000,
-    refetchInterval: 30_000,
+    // The websocket feed is authoritative; REST is only a fallback while disconnected.
+    refetchInterval: connected ? false : 30_000,
   });
 
   useEffect(() => {

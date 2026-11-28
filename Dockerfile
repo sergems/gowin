@@ -15,7 +15,7 @@ COPY lib/api-spec/package.json              ./lib/api-spec/
 COPY lib/api-client-react/package.json      ./lib/api-client-react/
 COPY lib/api-zod/package.json               ./lib/api-zod/
 
-RUN pnpm install --no-frozen-lockfile --ignore-scripts && \
+RUN pnpm install --frozen-lockfile --ignore-scripts && \
     pnpm rebuild esbuild
 
 COPY . .
@@ -67,6 +67,9 @@ COPY --from=builder /app/artifacts/gowin/dist/public ./artifacts/gowin/dist/publ
 VOLUME ["/app/uploads/slides"]
 
 EXPOSE 8080
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:8080/api/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
 # Database readiness is handled by docker-compose depends_on and the database
 # healthcheck. Schema changes must be applied explicitly after a backup.

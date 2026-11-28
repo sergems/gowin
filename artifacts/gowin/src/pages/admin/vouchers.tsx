@@ -43,7 +43,7 @@ function getAllocationStage(v: Voucher): FilterType {
 const STAGE_META: Record<FilterType, { label: string; color: string }> = {
   unallocated: { label: "Unallocated",  color: "bg-zinc-500/20 text-zinc-400 border-zinc-500/30" },
   branch:      { label: "In Branch",    color: "bg-blue-500/20 text-blue-400 border-blue-500/30" },
-  agent:       { label: "With Agent",   color: "bg-violet-500/20 text-violet-400 border-violet-500/30" },
+  agent:       { label: "With Agent",   color: "bg-sky-400/20 text-sky-400 border-sky-400/30" },
   redeemed:    { label: "Redeemed",     color: "bg-emerald-500/20 text-emerald-400 border-emerald-500/30" },
   all:         { label: "All",          color: "" },
 };
@@ -177,7 +177,7 @@ export default function AdminVouchers() {
           { key: "all" as FilterType,         label: "Total",        icon: Ticket,    color: "text-foreground" },
           { key: "unallocated" as FilterType,  label: "Unallocated",  icon: Clock,     color: "text-zinc-400" },
           { key: "branch" as FilterType,       label: "In Branch",    icon: Building2, color: "text-blue-400" },
-          { key: "agent" as FilterType,        label: "With Agent",   icon: User,      color: "text-violet-400" },
+          { key: "agent" as FilterType,        label: "With Agent",   icon: User,      color: "text-sky-400" },
           { key: "redeemed" as FilterType,     label: "Redeemed",     icon: CheckCircle, color: "text-emerald-400" },
         ] as const).map(({ key, label, icon: Icon, color }) => (
           <button
@@ -345,11 +345,11 @@ export default function AdminVouchers() {
                         </div>
                       ) : (
                         <div className={`w-8 h-8 rounded-full flex items-center justify-center ${
-                          stage === "redeemed" ? "bg-muted" : stage === "branch" ? "bg-blue-500/15" : stage === "agent" ? "bg-violet-500/15" : "bg-muted"
+                          stage === "redeemed" ? "bg-muted" : stage === "branch" ? "bg-blue-500/15" : stage === "agent" ? "bg-sky-400/15" : "bg-muted"
                         }`}>
                           {stage === "redeemed" ? <CheckCircle className="w-4 h-4 text-muted-foreground" />
                           : stage === "branch"   ? <Building2  className="w-4 h-4 text-blue-400" />
-                          : stage === "agent"    ? <User        className="w-4 h-4 text-violet-400" />
+                          : stage === "agent"    ? <User        className="w-4 h-4 text-sky-400" />
                           :                        <Ticket      className="w-4 h-4 text-muted-foreground" />}
                         </div>
                       )}

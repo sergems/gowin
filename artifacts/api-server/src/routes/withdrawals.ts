@@ -1,23 +1,83 @@
 import { Router } from "express";
 import { db, usersTable, walletsTable, withdrawalsTable, branchesTable, transactionsTable } from "@workspace/db";
-import { eq, desc, and } from "drizzle-orm";
+import { and, count, desc, eq, lt, sql } from "drizzle-orm";
 import { requireAuth, requireAdmin, requireAdminOrManager, requirePaymentClerk, type AuthRequest } from "../middlewares/auth";
-import { getPawapayConfig, initiatePayout, getPayoutStatus } from "../lib/pawapay";
+import { getKelpayConfig, initiatePayout, checkTransaction, kelpayStatus, callbackUrl } from "../lib/kelpay";
 import { notifyPayoutCompleted, notifyPayoutFailed, notifyWithdrawalApproved, notifyWithdrawalRejected } from "../lib/notifications";
 import { logger } from "../lib/logger";
 import crypto from "crypto";
 
 const router = Router();
+const MAX_STATUS_CHECKS = 3;
 
-// Resolve phone + operator from user profile based on accountType
-function resolvePaymentAccount(user: any, accountType?: string): { phoneNumber: string; operator: string } | null {
+type WithdrawalRow = typeof withdrawalsTable.$inferSelect;
+
+function pagination(req: { query: Record<string, unknown> }): { limit: number; offset: number; page: number } {
+  const page = Math.max(parseInt(String(req.query.page ?? "1"), 10) || 1, 1);
+  const limit = Math.min(Math.max(parseInt(String(req.query.limit ?? "50"), 10) || 50, 1), 200);
+  return { page, limit, offset: (page - 1) * limit };
+}
+
+/**
+ * Atomically claim a processing withdrawal as failed and refund the wallet once.
+ * The status transition and the refund happen in one transaction; a second
+ * caller cannot claim the same withdrawal.
+ */
+async function restoreWallet(
+  withdrawalId: number,
+  extra: Partial<typeof withdrawalsTable.$inferInsert> = {},
+): Promise<WithdrawalRow | null> {
+  const result: { row?: WithdrawalRow } = {};
+  await db.transaction(async (tx) => {
+    const [claimed] = await tx
+      .update(withdrawalsTable)
+      .set({ ...extra, status: "failed", updatedAt: new Date() })
+      .where(and(eq(withdrawalsTable.id, withdrawalId), eq(withdrawalsTable.status, "processing")))
+      .returning();
+    if (!claimed) return;
+    result.row = claimed;
+
+    const wallets = await tx.select().from(walletsTable).where(eq(walletsTable.userId, claimed.userId));
+    const wallet = wallets.find((w) => w.currency === (claimed.currency ?? "USD")) ?? wallets[0];
+    if (wallet) {
+      await tx
+        .update(walletsTable)
+        .set({ balance: sql`${walletsTable.balance} + ${claimed.amount}` })
+        .where(eq(walletsTable.id, wallet.id));
+      await tx.insert(transactionsTable).values({
+        walletId: wallet.id,
+        amount: claimed.amount,
+        type: "credit",
+        description: `Kelpay payout failed — refund for withdrawal #${claimed.id}`,
+      });
+    }
+  });
+  return result.row ?? null;
+}
+
+/** Claim a payout for processing from the approved state exactly once. */
+async function claimForPayout(
+  withdrawal: WithdrawalRow,
+  fields: Partial<typeof withdrawalsTable.$inferInsert>,
+): Promise<WithdrawalRow | null> {
+  const [claimed] = await db
+    .update(withdrawalsTable)
+    .set({ ...fields, status: "processing", updatedAt: new Date() })
+    .where(and(eq(withdrawalsTable.id, withdrawal.id), eq(withdrawalsTable.status, "approved")))
+    .returning();
+  return claimed ?? null;
+}
+
+// Resolve the phone number from the user's profile based on accountType.
+// Kelpay detects the operator from the number, so an operator is not required.
+function resolvePaymentAccount(user: any, accountType?: string): { phoneNumber: string; operator: string | null } | null {
   const type = accountType === "secondary" ? "secondary" : "primary";
   if (type === "secondary") {
-    if (!user.secondaryPhoneNumber || !user.secondaryMobileOperator) return null;
-    return { phoneNumber: user.secondaryPhoneNumber, operator: user.secondaryMobileOperator };
+    if (!user.secondaryPhoneNumber) return null;
+    return { phoneNumber: user.secondaryPhoneNumber, operator: user.secondaryMobileOperator ?? null };
   }
-  if (!user.phoneNumber || !user.mobileOperator) return null;
-  return { phoneNumber: user.phoneNumber, operator: user.mobileOperator };
+  if (!user.phoneNumber) return null;
+  return { phoneNumber: user.phoneNumber, operator: user.mobileOperator ?? null };
 }
 
 // ── User: request a withdrawal ──────────────────────────────────────────────
@@ -30,12 +90,16 @@ router.post("/wallet/withdrawal-request", requireAuth, async (req: AuthRequest, 
   const parsedAmount = parseFloat(amount);
   const walletCurrency: string = currency && ["CDF", "USD"].includes(currency) ? currency : "USD";
 
-  if (!parsedAmount || parsedAmount <= 0) {
+  if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
     res.status(400).json({ error: "Invalid withdrawal amount" });
     return;
   }
 
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, req.userId!)).limit(1);
+  if (!user) {
+    res.status(404).json({ error: "User not found" });
+    return;
+  }
 
   // Resolve payment account from profile
   const account = resolvePaymentAccount(user, accountType);
@@ -56,15 +120,16 @@ router.post("/wallet/withdrawal-request", requireAuth, async (req: AuthRequest, 
     return;
   }
 
-  const currentBalance = parseFloat(wallet.balance);
-  if (parsedAmount > currentBalance) {
+  // Conditional debit: never let two concurrent requests overspend the balance.
+  const [debited] = await db
+    .update(walletsTable)
+    .set({ balance: sql`${walletsTable.balance} - ${parsedAmount.toFixed(2)}` })
+    .where(and(eq(walletsTable.id, wallet.id), sql`${walletsTable.balance} >= ${parsedAmount.toFixed(2)}`))
+    .returning();
+  if (!debited) {
     res.status(400).json({ error: "Insufficient funds" });
     return;
   }
-
-  // Deduct balance immediately and create pending withdrawal
-  const newBalance = currentBalance - parsedAmount;
-  await db.update(walletsTable).set({ balance: newBalance.toFixed(2) }).where(eq(walletsTable.id, wallet.id));
 
   const [withdrawal] = await db
     .insert(withdrawalsTable)
@@ -79,23 +144,38 @@ router.post("/wallet/withdrawal-request", requireAuth, async (req: AuthRequest, 
     })
     .returning();
 
+  await db.insert(transactionsTable).values({
+    walletId: wallet.id,
+    amount: parsedAmount.toFixed(2),
+    type: "debit",
+    description: `Withdrawal request #${withdrawal.id}`,
+  });
+
   res.status(201).json({ ...withdrawal, amount: parseFloat(withdrawal.amount) });
 });
 
 // ── User: list own withdrawals ───────────────────────────────────────────────
 router.get("/wallet/withdrawals", requireAuth, async (req: AuthRequest, res): Promise<void> => {
+  const { limit, offset } = pagination(req as any);
+  const where = eq(withdrawalsTable.userId, req.userId!);
   const withdrawals = await db
     .select()
     .from(withdrawalsTable)
-    .where(eq(withdrawalsTable.userId, req.userId!))
-    .orderBy(desc(withdrawalsTable.createdAt));
+    .where(where)
+    .orderBy(desc(withdrawalsTable.createdAt))
+    .limit(limit)
+    .offset(offset);
+  const [{ count: total }] = await db.select({ count: count() }).from(withdrawalsTable).where(where);
 
+  res.setHeader("X-Total-Count", String(total));
   res.json(withdrawals.map((w) => ({ ...w, amount: parseFloat(w.amount) })));
 });
 
 // ── Admin: list all withdrawals (optional ?status= filter) ──────────────────
 router.get("/admin/withdrawals", requireAdminOrManager, async (req: AuthRequest, res): Promise<void> => {
   const statusFilter = req.query.status as string | undefined;
+  const { limit, offset, page } = pagination(req as any);
+  const where = statusFilter ? eq(withdrawalsTable.status, statusFilter as any) : undefined;
 
   const rows = await db
     .select({
@@ -111,9 +191,19 @@ router.get("/admin/withdrawals", requireAdminOrManager, async (req: AuthRequest,
     })
     .from(withdrawalsTable)
     .leftJoin(usersTable, eq(usersTable.id, withdrawalsTable.userId))
-    .where(statusFilter ? eq(withdrawalsTable.status, statusFilter as any) : undefined)
-    .orderBy(desc(withdrawalsTable.createdAt));
+    .where(where)
+    .orderBy(desc(withdrawalsTable.createdAt))
+    .limit(limit)
+    .offset(offset);
 
+  const [{ count: total }] = await db
+    .select({ count: count() })
+    .from(withdrawalsTable)
+    .where(where);
+
+  res.setHeader("X-Total-Count", String(total));
+  res.setHeader("X-Page", String(page));
+  res.setHeader("X-Page-Limit", String(limit));
   res.json(
     rows.map((r) => ({
       ...r.withdrawal,
@@ -150,13 +240,34 @@ router.patch("/admin/withdrawals/:id", requireAdminOrManager, async (req: AuthRe
     return;
   }
 
-  // If rejected, refund the balance
+  // Atomic transition — reject concurrent status changes on the same row.
+  const [claimed] = await db
+    .update(withdrawalsTable)
+    .set({ status: status as any, adminNote: adminNote ?? withdrawal.adminNote, updatedAt: new Date() })
+    .where(and(eq(withdrawalsTable.id, id), eq(withdrawalsTable.status, withdrawal.status)))
+    .returning();
+  if (!claimed) {
+    res.status(409).json({ error: "Withdrawal status changed concurrently — please refresh" });
+    return;
+  }
+
+  // If rejected, refund the balance once with a transaction row.
   if (status === "rejected" && !withdrawal.betId) {
     const wallets = await db.select().from(walletsTable).where(eq(walletsTable.userId, withdrawal.userId));
     const wallet = wallets.find((w) => w.currency === (withdrawal.currency ?? "USD")) ?? wallets[0];
     if (wallet) {
-      const refunded = parseFloat(wallet.balance) + parseFloat(withdrawal.amount);
-      await db.update(walletsTable).set({ balance: refunded.toFixed(2) }).where(eq(walletsTable.id, wallet.id));
+      await db.transaction(async (tx) => {
+        await tx
+          .update(walletsTable)
+          .set({ balance: sql`${walletsTable.balance} + ${withdrawal.amount}` })
+          .where(eq(walletsTable.id, wallet.id));
+        await tx.insert(transactionsTable).values({
+          walletId: wallet.id,
+          amount: withdrawal.amount,
+          type: "credit",
+          description: `Withdrawal #${withdrawal.id} rejected — refund`,
+        });
+      });
     }
   }
 
@@ -164,23 +275,13 @@ router.patch("/admin/withdrawals/:id", requireAdminOrManager, async (req: AuthRe
   if (status === "paid" && withdrawal.branchId) {
     const [branch] = await db.select().from(branchesTable).where(eq(branchesTable.id, withdrawal.branchId)).limit(1);
     if (branch) {
-      const newBranchBalance = parseFloat(branch.balance as any) + parseFloat(withdrawal.amount);
+      const newBranchBalance = (parseFloat(branch.balance as any) + parseFloat(withdrawal.amount)).toFixed(2);
       await db
         .update(branchesTable)
-        .set({ balance: String(newBranchBalance.toFixed(2)) } as any)
+        .set({ balance: newBranchBalance } as any)
         .where(eq(branchesTable.id, withdrawal.branchId));
     }
   }
-
-  const [updated] = await db
-    .update(withdrawalsTable)
-    .set({
-      status: status as any,
-      adminNote: adminNote ?? withdrawal.adminNote,
-      updatedAt: new Date(),
-    })
-    .where(eq(withdrawalsTable.id, id))
-    .returning();
 
   // Notify user of approval / rejection
   if (status === "approved") {
@@ -199,11 +300,11 @@ router.patch("/admin/withdrawals/:id", requireAdminOrManager, async (req: AuthRe
     ).catch(() => {});
   }
 
-  res.json({ ...updated, amount: parseFloat(updated.amount) });
+  res.json({ ...claimed, amount: parseFloat(claimed.amount) });
 });
 
-// ── Admin: directly trigger PawaPay payout for an approved withdrawal ───────
-router.post("/admin/withdrawals/:id/pawapay-payout", requireAdmin, async (req: AuthRequest, res): Promise<void> => {
+// ── Admin: directly trigger a Kelpay payout for an approved withdrawal ─────
+router.post("/admin/withdrawals/:id/kelpay-payout", requireAdmin, async (req: AuthRequest, res): Promise<void> => {
   const id = parseInt(req.params.id as string);
   if (isNaN(id)) { res.status(400).json({ error: "Invalid ID" }); return; }
 
@@ -214,127 +315,150 @@ router.post("/admin/withdrawals/:id/pawapay-payout", requireAdmin, async (req: A
     return;
   }
 
-  const operator = withdrawal.operator;
   const phoneNumber = withdrawal.phoneNumber ?? withdrawal.bankDetails;
-  if (!operator) { res.status(400).json({ error: "No operator set on this withdrawal" }); return; }
   if (!phoneNumber) { res.status(400).json({ error: "No phone number on this withdrawal" }); return; }
 
-  const config = await getPawapayConfig();
+  const config = await getKelpayConfig();
   if (!config || !config.withdrawalsEnabled) {
     res.status(503).json({ error: "Mobile money payouts are not currently available" });
     return;
   }
 
   const payoutId = crypto.randomUUID();
-
-  await db.update(withdrawalsTable).set({
-    status: "processing",
-    pawapayPayoutId: payoutId,
-    operator,
-    updatedAt: new Date(),
-  }).where(eq(withdrawalsTable.id, id));
+  const claimed = await claimForPayout(withdrawal, { kelpayPayoutId: payoutId });
+  if (!claimed) {
+    res.status(409).json({ error: "Withdrawal was already claimed for payout" });
+    return;
+  }
 
   try {
-    const result = await initiatePayout(
-      config, payoutId,
-      parseFloat(withdrawal.amount),
-      withdrawal.currency ?? "USD",
-      phoneNumber, operator,
-      "GoWin Payout"
-    );
+    const result = await initiatePayout(config, {
+      reference: payoutId,
+      phoneNumber,
+      amount: parseFloat(withdrawal.amount),
+      currency: withdrawal.currency ?? "USD",
+      description: "GoWin Payout",
+      callbackUrl: await callbackUrl(),
+    });
 
-    const pawapayStatus = result.data?.status ?? (result.ok ? "ACCEPTED" : "FAILED");
+    const kelpayStatusValue = String(result.data?.description ?? (result.ok ? "ACCEPTED" : "REJECTED"));
 
     if (!result.ok) {
-      const wallets = await db.select().from(walletsTable).where(eq(walletsTable.userId, withdrawal.userId));
-      const wallet = wallets.find((w) => w.currency === (withdrawal.currency ?? "USD")) ?? wallets[0];
-      if (wallet) {
-        const restored = parseFloat(wallet.balance) + parseFloat(withdrawal.amount);
-        await db.update(walletsTable).set({ balance: restored.toFixed(2) }).where(eq(walletsTable.id, wallet.id));
-      }
-      await db.update(withdrawalsTable).set({
-        status: "failed", pawapayStatus, pawapayResponse: result.data as any, updatedAt: new Date(),
-      }).where(eq(withdrawalsTable.id, id));
-
-      const errMsg = result.data?.message ?? result.data?.errorMessage ?? "PawaPay rejected the payout";
-      res.status(400).json({ error: errMsg, details: result.data });
+      await restoreWallet(id, { kelpayStatus: kelpayStatusValue, kelpayResponse: result.data as any });
+      res.status(400).json({
+        error: result.data?.description ?? "Kelpay rejected the payout",
+        details: result.data,
+      });
       return;
     }
 
     await db.update(withdrawalsTable).set({
-      pawapayStatus, pawapayResponse: result.data as any, updatedAt: new Date(),
+      kelpayStatus: kelpayStatusValue,
+      kelpayResponse: result.data as any,
+      kelpayTransactionId: result.data?.transactionid ?? null,
+      updatedAt: new Date(),
     }).where(eq(withdrawalsTable.id, id));
 
     const [updated] = await db.select().from(withdrawalsTable).where(eq(withdrawalsTable.id, id)).limit(1);
     res.json({ ...updated, amount: parseFloat(updated.amount) });
-  } catch (err: any) {
-    logger.error({ err }, "Admin PawaPay payout failed");
-    const wallets = await db.select().from(walletsTable).where(eq(walletsTable.userId, withdrawal.userId));
-    const wallet = wallets.find((w) => w.currency === (withdrawal.currency ?? "USD")) ?? wallets[0];
-    if (wallet) {
-      const restored = parseFloat(wallet.balance) + parseFloat(withdrawal.amount);
-      await db.update(walletsTable).set({ balance: restored.toFixed(2) }).where(eq(walletsTable.id, wallet.id));
-    }
-    await db.update(withdrawalsTable).set({ status: "failed", updatedAt: new Date() }).where(eq(withdrawalsTable.id, id));
+  } catch {
+    logger.error("Admin Kelpay payout failed");
+    await restoreWallet(id);
     res.status(502).json({ error: "Payment provider unreachable. Balance restored." });
   }
 });
 
-// ── Admin/Clerk: poll PawaPay payout status for a withdrawal ──────────────
-router.get("/admin/withdrawals/:id/payout-status", requireAdminOrManager, async (req: AuthRequest, res): Promise<void> => {
+// ── Admin/Clerk: poll Kelpay payout status for a withdrawal ──────────────
+async function pollPayoutStatus(req: AuthRequest, res: any): Promise<void> {
   const id = parseInt(req.params.id as string);
   if (isNaN(id)) { res.status(400).json({ error: "Invalid ID" }); return; }
 
   const [withdrawal] = await db.select().from(withdrawalsTable).where(eq(withdrawalsTable.id, id)).limit(1);
-  if (!withdrawal || !withdrawal.pawapayPayoutId) {
-    res.status(404).json({ error: "No PawaPay payout found" });
+  if (!withdrawal || !withdrawal.kelpayPayoutId) {
+    res.status(404).json({ error: "No Kelpay payout found" });
     return;
   }
 
-  const config = await getPawapayConfig();
+  // Only a processing withdrawal can transition to completed/failed.
+  if (withdrawal.status !== "processing" || !withdrawal.kelpayTransactionId) {
+    res.json({ status: withdrawal.status, kelpayStatus: withdrawal.kelpayStatus });
+    return;
+  }
+
+  const config = await getKelpayConfig();
   if (!config) {
-    res.json({ status: withdrawal.status, pawapayStatus: withdrawal.pawapayStatus });
+    res.json({ status: withdrawal.status, kelpayStatus: withdrawal.kelpayStatus });
+    return;
+  }
+
+  // Reserve a check atomically; skip the provider call once the cap is reached.
+  const [claimedCheck] = await db
+    .update(withdrawalsTable)
+    .set({ statusCheckCount: sql`${withdrawalsTable.statusCheckCount} + 1` })
+    .where(
+      and(
+        eq(withdrawalsTable.id, id),
+        eq(withdrawalsTable.status, "processing"),
+        lt(withdrawalsTable.statusCheckCount, MAX_STATUS_CHECKS),
+      ),
+    )
+    .returning();
+  if (!claimedCheck) {
+    res.json({ status: withdrawal.status, kelpayStatus: withdrawal.kelpayStatus });
     return;
   }
 
   try {
-    const result = await getPayoutStatus(config, withdrawal.pawapayPayoutId);
-    const apiStatus: string = result.data?.data?.status ?? withdrawal.pawapayStatus;
+    const result = await checkTransaction(config, withdrawal.kelpayTransactionId);
+    const apiStatus = kelpayStatus(result.data);
 
-    let newStatus = withdrawal.status;
-    if (apiStatus === "COMPLETED") newStatus = "completed";
-    else if (apiStatus === "FAILED" || apiStatus === "TIMED_OUT") newStatus = "failed";
+    if (apiStatus === "PENDING") {
+      res.json({ status: withdrawal.status, kelpayStatus: apiStatus, details: result.data });
+      return;
+    }
 
-    await db.update(withdrawalsTable).set({
-      status: newStatus as any, pawapayStatus: apiStatus, pawapayResponse: result.data as any, updatedAt: new Date(),
-    }).where(eq(withdrawalsTable.id, id));
+    const kelpayFields = {
+      kelpayStatus: String(result.data?.transactionstatus ?? result.data?.description ?? apiStatus),
+      kelpayResponse: result.data as any,
+    };
 
-    if ((apiStatus === "FAILED" || apiStatus === "TIMED_OUT") && withdrawal.status === "processing") {
-      const wallets = await db.select().from(walletsTable).where(eq(walletsTable.userId, withdrawal.userId));
-      const wallet = wallets.find((w) => w.currency === (withdrawal.currency ?? "USD")) ?? wallets[0];
-      if (wallet) {
-        const restored = parseFloat(wallet.balance) + parseFloat(withdrawal.amount);
-        await db.update(walletsTable).set({ balance: restored.toFixed(2) }).where(eq(walletsTable.id, wallet.id));
+    if (apiStatus === "COMPLETED") {
+      const [completed] = await db
+        .update(withdrawalsTable)
+        .set({ ...kelpayFields, status: "completed", updatedAt: new Date() })
+        .where(and(eq(withdrawalsTable.id, id), eq(withdrawalsTable.status, "processing")))
+        .returning();
+      if (completed) {
+        notifyPayoutCompleted(completed.userId, completed.amount, completed.currency ?? "USD", completed.id).catch(() => {});
       }
+      res.json({ status: completed?.status ?? withdrawal.status, kelpayStatus: apiStatus, details: result.data });
+      return;
     }
 
-    // Notify user on status change
-    if (apiStatus === "COMPLETED" && withdrawal.status === "processing") {
-      notifyPayoutCompleted(withdrawal.userId, withdrawal.amount, withdrawal.currency ?? "USD", withdrawal.id).catch(() => {});
-    } else if ((apiStatus === "FAILED" || apiStatus === "TIMED_OUT") && withdrawal.status === "processing") {
-      notifyPayoutFailed(withdrawal.userId, withdrawal.amount, withdrawal.currency ?? "USD", withdrawal.id).catch(() => {});
+    const refunded = await restoreWallet(id, kelpayFields);
+    if (refunded) {
+      notifyPayoutFailed(refunded.userId, refunded.amount, refunded.currency ?? "USD", refunded.id).catch(() => {});
     }
-
-    res.json({ status: newStatus, pawapayStatus: apiStatus });
-  } catch (err: any) {
-    logger.error({ err }, "Admin payout status check failed");
-    res.json({ status: withdrawal.status, pawapayStatus: withdrawal.pawapayStatus });
+    res.json({ status: refunded?.status ?? withdrawal.status, kelpayStatus: apiStatus, details: result.data });
+  } catch {
+    logger.error("Kelpay payout status check failed");
+    res.json({ status: withdrawal.status, kelpayStatus: withdrawal.kelpayStatus });
   }
+}
+
+router.get("/admin/withdrawals/:id/payout-status", requireAdminOrManager, async (req: AuthRequest, res): Promise<void> => {
+  await pollPayoutStatus(req, res);
+});
+
+router.get("/clerk/withdrawals/:id/payout-status", requirePaymentClerk, async (req: AuthRequest, res): Promise<void> => {
+  await pollPayoutStatus(req, res);
 });
 
 // ── Payment Clerk: list approved withdrawals ────────────────────────────────
 router.get("/clerk/withdrawals", requirePaymentClerk, async (req: AuthRequest, res): Promise<void> => {
   const statusFilter = (req.query.status as string) || "approved";
+  const { limit, offset, page } = pagination(req as any);
+  const where = eq(withdrawalsTable.status, statusFilter as any);
 
   const rows = await db
     .select({
@@ -351,9 +475,16 @@ router.get("/clerk/withdrawals", requirePaymentClerk, async (req: AuthRequest, r
     })
     .from(withdrawalsTable)
     .leftJoin(usersTable, eq(usersTable.id, withdrawalsTable.userId))
-    .where(eq(withdrawalsTable.status, statusFilter as any))
-    .orderBy(desc(withdrawalsTable.createdAt));
+    .where(where)
+    .orderBy(desc(withdrawalsTable.createdAt))
+    .limit(limit)
+    .offset(offset);
 
+  const [{ count: total }] = await db.select({ count: count() }).from(withdrawalsTable).where(where);
+
+  res.setHeader("X-Total-Count", String(total));
+  res.setHeader("X-Page", String(page));
+  res.setHeader("X-Page-Limit", String(limit));
   res.json(
     rows.map((r) => ({
       ...r.withdrawal,
@@ -382,86 +513,63 @@ router.post("/clerk/withdrawals/:id/authorize", requirePaymentClerk, async (req:
   }
 
   const phoneNumber = withdrawal.phoneNumber ?? withdrawal.bankDetails;
-  const operator = withdrawal.operator;
 
   if (!phoneNumber || !phoneNumber.trim()) {
     res.status(400).json({ error: "No phone number set on this withdrawal. The user must set their payment account in their profile." });
     return;
   }
 
-  if (!operator) {
-    res.status(400).json({ error: "No operator set on this withdrawal. The user must set their payment account in their profile." });
-    return;
-  }
-
-  const config = await getPawapayConfig();
+  const config = await getKelpayConfig();
   if (!config || !config.withdrawalsEnabled) {
     res.status(503).json({ error: "Mobile money payouts are not currently available" });
     return;
   }
 
   const payoutId = crypto.randomUUID();
-
-  await db
-    .update(withdrawalsTable)
-    .set({
-      status: "processing",
-      pawapayPayoutId: payoutId,
-      clerkId: req.userId!,
-      clerkNote: req.body.note ?? null,
-      clerkActionedAt: new Date(),
-      updatedAt: new Date(),
-    })
-    .where(eq(withdrawalsTable.id, id));
+  const claimed = await claimForPayout(withdrawal, {
+    kelpayPayoutId: payoutId,
+    clerkId: req.userId!,
+    clerkNote: req.body.note ?? null,
+    clerkActionedAt: new Date(),
+  });
+  if (!claimed) {
+    res.status(409).json({ error: "Withdrawal was already claimed for payout" });
+    return;
+  }
 
   try {
-    const result = await initiatePayout(
-      config,
-      payoutId,
-      parseFloat(withdrawal.amount),
-      withdrawal.currency ?? "USD",
+    const result = await initiatePayout(config, {
+      reference: payoutId,
       phoneNumber,
-      operator,
-      "GoWin Payout"
-    );
+      amount: parseFloat(withdrawal.amount),
+      currency: withdrawal.currency ?? "USD",
+      description: "GoWin Payout",
+      callbackUrl: await callbackUrl(),
+    });
 
-    const pawapayStatus = result.data?.status ?? (result.ok ? "ACCEPTED" : "FAILED");
+    const kelpayStatusValue = String(result.data?.description ?? (result.ok ? "ACCEPTED" : "REJECTED"));
 
     if (!result.ok) {
-      const wallets = await db.select().from(walletsTable).where(eq(walletsTable.userId, withdrawal.userId));
-      const wallet = wallets.find((w) => w.currency === (withdrawal.currency ?? "USD")) ?? wallets[0];
-      if (wallet) {
-        const restored = parseFloat(wallet.balance) + parseFloat(withdrawal.amount);
-        await db.update(walletsTable).set({ balance: restored.toFixed(2) }).where(eq(walletsTable.id, wallet.id));
-      }
-      await db
-        .update(withdrawalsTable)
-        .set({ status: "failed", pawapayStatus, pawapayResponse: result.data as any, updatedAt: new Date() })
-        .where(eq(withdrawalsTable.id, id));
-
-      res.status(400).json({ error: result.data?.message ?? "PawaPay rejected the payout", details: result.data });
+      await restoreWallet(id, { kelpayStatus: kelpayStatusValue, kelpayResponse: result.data as any });
+      res.status(400).json({ error: result.data?.description ?? "Kelpay rejected the payout", details: result.data });
       return;
     }
 
     await db
       .update(withdrawalsTable)
-      .set({ pawapayStatus, pawapayResponse: result.data as any, operator, updatedAt: new Date() })
+      .set({
+        kelpayStatus: kelpayStatusValue,
+        kelpayResponse: result.data as any,
+        kelpayTransactionId: result.data?.transactionid ?? null,
+        updatedAt: new Date(),
+      })
       .where(eq(withdrawalsTable.id, id));
 
     const [updated] = await db.select().from(withdrawalsTable).where(eq(withdrawalsTable.id, id)).limit(1);
     res.json({ ...updated, amount: parseFloat(updated.amount) });
-  } catch (err: any) {
-    logger.error({ err }, "PawaPay payout initiation failed");
-    const wallets = await db.select().from(walletsTable).where(eq(walletsTable.userId, withdrawal.userId));
-    const wallet = wallets.find((w) => w.currency === (withdrawal.currency ?? "USD")) ?? wallets[0];
-    if (wallet) {
-      const restored = parseFloat(wallet.balance) + parseFloat(withdrawal.amount);
-      await db.update(walletsTable).set({ balance: restored.toFixed(2) }).where(eq(walletsTable.id, wallet.id));
-    }
-    await db
-      .update(withdrawalsTable)
-      .set({ status: "failed", updatedAt: new Date() })
-      .where(eq(withdrawalsTable.id, id));
+  } catch {
+    logger.error("Kelpay payout initiation failed");
+    await restoreWallet(id);
     res.status(502).json({ error: "Payment provider unavailable. Payout cancelled, balance restored." });
   }
 });
@@ -484,20 +592,7 @@ router.post("/clerk/withdrawals/:id/reject", requirePaymentClerk, async (req: Au
     return;
   }
 
-  const wallets = await db.select().from(walletsTable).where(eq(walletsTable.userId, withdrawal.userId));
-  const wallet = wallets.find((w) => w.currency === (withdrawal.currency ?? "USD")) ?? wallets[0];
-  if (wallet) {
-    const restored = parseFloat(wallet.balance) + parseFloat(withdrawal.amount);
-    await db.update(walletsTable).set({ balance: restored.toFixed(2) }).where(eq(walletsTable.id, wallet.id));
-    await db.insert(transactionsTable).values({
-      walletId: wallet.id,
-      amount: parseFloat(withdrawal.amount).toFixed(2),
-      type: "credit",
-      description: `Withdrawal rejected by payment clerk — refunded`,
-    });
-  }
-
-  await db
+  const [claimed] = await db
     .update(withdrawalsTable)
     .set({
       status: "rejected",
@@ -506,7 +601,29 @@ router.post("/clerk/withdrawals/:id/reject", requirePaymentClerk, async (req: Au
       clerkActionedAt: new Date(),
       updatedAt: new Date(),
     })
-    .where(eq(withdrawalsTable.id, id));
+    .where(and(eq(withdrawalsTable.id, id), eq(withdrawalsTable.status, "approved")))
+    .returning();
+  if (!claimed) {
+    res.status(409).json({ error: "Withdrawal status changed concurrently — please refresh" });
+    return;
+  }
+
+  const wallets = await db.select().from(walletsTable).where(eq(walletsTable.userId, withdrawal.userId));
+  const wallet = wallets.find((w) => w.currency === (withdrawal.currency ?? "USD")) ?? wallets[0];
+  if (wallet) {
+    await db.transaction(async (tx) => {
+      await tx
+        .update(walletsTable)
+        .set({ balance: sql`${walletsTable.balance} + ${withdrawal.amount}` })
+        .where(eq(walletsTable.id, wallet.id));
+      await tx.insert(transactionsTable).values({
+        walletId: wallet.id,
+        amount: withdrawal.amount,
+        type: "credit",
+        description: `Withdrawal rejected by payment clerk — refunded`,
+      });
+    });
+  }
 
   notifyWithdrawalRejected(
     withdrawal.userId,
@@ -516,62 +633,6 @@ router.post("/clerk/withdrawals/:id/reject", requirePaymentClerk, async (req: Au
   ).catch(() => {});
 
   res.json({ ok: true, message: "Withdrawal rejected and balance restored" });
-});
-
-// ── Payment Clerk: check payout status from PawaPay ─────────────────────────
-router.get("/clerk/withdrawals/:id/payout-status", requirePaymentClerk, async (req: AuthRequest, res): Promise<void> => {
-  const id = parseInt(req.params.id as string);
-  if (isNaN(id)) {
-    res.status(400).json({ error: "Invalid ID" });
-    return;
-  }
-
-  const [withdrawal] = await db.select().from(withdrawalsTable).where(eq(withdrawalsTable.id, id)).limit(1);
-  if (!withdrawal || !withdrawal.pawapayPayoutId) {
-    res.status(404).json({ error: "No PawaPay payout found for this withdrawal" });
-    return;
-  }
-
-  const config = await getPawapayConfig();
-  if (!config) {
-    res.json({ status: withdrawal.status, pawapayStatus: withdrawal.pawapayStatus });
-    return;
-  }
-
-  try {
-    const result = await getPayoutStatus(config, withdrawal.pawapayPayoutId);
-    const apiStatus: string = result.data?.data?.status ?? withdrawal.pawapayStatus;
-
-    let newStatus = withdrawal.status;
-    if (apiStatus === "COMPLETED") newStatus = "completed";
-    else if (apiStatus === "FAILED" || apiStatus === "TIMED_OUT") newStatus = "failed";
-
-    await db
-      .update(withdrawalsTable)
-      .set({ status: newStatus as any, pawapayStatus: apiStatus, pawapayResponse: result.data as any, updatedAt: new Date() })
-      .where(eq(withdrawalsTable.id, id));
-
-    if ((apiStatus === "FAILED" || apiStatus === "TIMED_OUT") && withdrawal.status === "processing") {
-      const wallets = await db.select().from(walletsTable).where(eq(walletsTable.userId, withdrawal.userId));
-      const wallet = wallets.find((w) => w.currency === (withdrawal.currency ?? "USD")) ?? wallets[0];
-      if (wallet) {
-        const restored = parseFloat(wallet.balance) + parseFloat(withdrawal.amount);
-        await db.update(walletsTable).set({ balance: restored.toFixed(2) }).where(eq(walletsTable.id, wallet.id));
-      }
-    }
-
-    // Notify user on status change
-    if (apiStatus === "COMPLETED" && withdrawal.status === "processing") {
-      notifyPayoutCompleted(withdrawal.userId, withdrawal.amount, withdrawal.currency ?? "USD", withdrawal.id).catch(() => {});
-    } else if ((apiStatus === "FAILED" || apiStatus === "TIMED_OUT") && withdrawal.status === "processing") {
-      notifyPayoutFailed(withdrawal.userId, withdrawal.amount, withdrawal.currency ?? "USD", withdrawal.id).catch(() => {});
-    }
-
-    res.json({ status: newStatus, pawapayStatus: apiStatus, details: result.data });
-  } catch (err: any) {
-    logger.error({ err }, "PawaPay payout status check failed");
-    res.json({ status: withdrawal.status, pawapayStatus: withdrawal.pawapayStatus });
-  }
 });
 
 export default router;

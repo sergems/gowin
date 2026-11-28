@@ -6,7 +6,7 @@ export * from "./withdrawals";
 export * from "./password-reset-otps";
 export * from "./branches";
 export * from "./cashUp";
-export * from "./pawapay";
+export * from "./kelpay";
 export * from "./notifications";
 export * from "./referral";
 export * from "./cashOut";

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useLocation } from "wouter";
 import { useAuth } from "@/contexts/AuthContext";
+import { useSiteSettings } from "@/contexts/SiteSettingsContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -10,7 +11,8 @@ import { ShieldCheck } from "lucide-react";
 import { PasswordInput } from "@/components/ui/password-input";
 
 export default function ChangePassword() {
-  const { token, refreshUser } = useAuth();
+  const { token, refreshUser, setAuthToken } = useAuth();
+  const { t } = useSiteSettings();
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const [newPassword, setNewPassword] = useState("");
@@ -20,7 +22,7 @@ export default function ChangePassword() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (newPassword !== confirmPassword) {
-      toast({ title: "Passwords don't match", description: "Please make sure both passwords match.", variant: "destructive" });
+      toast({ title: t("reset.mismatch_title"), description: t("reset.mismatch_desc"), variant: "destructive" });
       return;
     }
     setLoading(true);
@@ -34,16 +36,18 @@ export default function ChangePassword() {
         body: JSON.stringify({ newPassword }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to change password");
+      if (!res.ok) throw new Error(data.error || t("reset.failed"));
 
       if (data.token) {
-        localStorage.setItem("gowin_token", data.token);
+        // Update React state too — writing only to localStorage leaves the rest of
+        // the app holding the old token until a full reload.
+        setAuthToken(data.token);
       }
       await refreshUser();
-      toast({ title: "Password updated", description: "Your new password has been saved.", variant: "success" });
+      toast({ title: t("reset.done_title"), description: t("reset.done_desc"), variant: "success" });
       setLocation("/");
     } catch (err: any) {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+      toast({ title: t("forgot.error_title"), description: err.message, variant: "destructive" });
     } finally {
       setLoading(false);
     }
@@ -58,18 +62,18 @@ export default function ChangePassword() {
               <ShieldCheck className="w-6 h-6 text-primary" />
             </div>
           </div>
-          <CardTitle className="text-2xl font-bold">Set a new password</CardTitle>
+          <CardTitle as="h1" className="text-2xl font-bold">{t("reset.set_password_title")}</CardTitle>
           <CardDescription>
-            Your account requires a password change before you can continue.
+            {t("password.change_required")}
           </CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="newPassword">New password</Label>
+              <Label htmlFor="newPassword">{t("reset.new_password")}</Label>
               <PasswordInput
                 id="newPassword"
-                placeholder="At least 6 characters"
+                placeholder={t("reset.new_password_ph")}
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 minLength={6}
@@ -77,17 +81,17 @@ export default function ChangePassword() {
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="confirmPassword">Confirm password</Label>
+              <Label htmlFor="confirmPassword">{t("reset.confirm_password")}</Label>
               <PasswordInput
                 id="confirmPassword"
-                placeholder="Repeat your new password"
+                placeholder={t("reset.confirm_password_ph")}
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 required
               />
             </div>
             <Button type="submit" className="w-full" disabled={loading}>
-              {loading ? "Saving…" : "Save new password"}
+              {loading ? t("reset.saving") : t("password.save")}
             </Button>
           </form>
         </CardContent>

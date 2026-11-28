@@ -1,6 +1,7 @@
 import { Router } from "express";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
+import { randomInt } from "crypto";
 import { db, usersTable, walletsTable, passwordResetOtpsTable } from "@workspace/db";
 import { eq, and, gt, isNull, or, inArray } from "drizzle-orm";
 import { signToken, requireAuth, getJwtSecret, type AuthRequest } from "../middlewares/auth";
@@ -81,7 +82,7 @@ function formatUser(user: any) {
 
 async function generatePublicId(): Promise<number> {
   for (let attempt = 0; attempt < 20; attempt++) {
-    const id = Math.floor(Math.random() * 900000) + 100000;
+    const id = randomInt(100000, 1000000);
     const existing = await db.select({ id: usersTable.id }).from(usersTable).where(eq(usersTable.publicId, id)).limit(1);
     if (existing.length === 0) return id;
   }
@@ -89,14 +90,14 @@ async function generatePublicId(): Promise<number> {
 }
 
 function generateOtp(): string {
-  return String(Math.floor(100000 + Math.random() * 900000));
+  return String(randomInt(100000, 1000000));
 }
 
 function generateTempPassword(): string {
   const chars = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
   let result = "";
   for (let i = 0; i < 10; i++) {
-    result += chars[Math.floor(Math.random() * chars.length)];
+    result += chars[randomInt(chars.length)];
   }
   return result;
 }
@@ -307,7 +308,7 @@ router.post("/auth/forgot-password", async (req, res): Promise<void> => {
     return;
   }
 
-  const [user] = await db.select().from(usersTable).where(eq(usersTable.email, email)).limit(1);
+  const [user] = await db.select().from(usersTable).where(eq(usersTable.email, email.trim().toLowerCase())).limit(1);
   if (!user) {
     res.json({ message: "If an account with that email exists, an OTP has been sent." });
     return;
@@ -358,7 +359,7 @@ router.post("/auth/verify-otp", async (req, res): Promise<void> => {
     return;
   }
 
-  const [user] = await db.select().from(usersTable).where(eq(usersTable.email, email)).limit(1);
+  const [user] = await db.select().from(usersTable).where(eq(usersTable.email, email.trim().toLowerCase())).limit(1);
   if (!user) { res.status(400).json({ error: "Invalid OTP or email" }); return; }
 
   const now = new Date();

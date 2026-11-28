@@ -17,9 +17,9 @@ export default function TermsOfService() {
           </Link>
           <div className="flex items-center gap-2 flex-1">
             <FileText className="w-5 h-5 text-primary" />
-            <h1 className="text-lg font-bold tracking-tight">
+            <span className="text-lg font-bold tracking-tight">
               {fr ? "Conditions d'utilisation" : "Terms of Service"}
-            </h1>
+            </span>
           </div>
         </div>
       </div>
@@ -29,9 +29,9 @@ export default function TermsOfService() {
           <p className="text-sm text-muted-foreground mb-2">
             {fr ? `Dernière mise à jour : 1er janvier ${YEAR}` : `Last updated: January 1, ${YEAR}`}
           </p>
-          <h2 className="text-3xl font-black tracking-tight mb-4">
+          <h1 className="text-3xl font-black tracking-tight mb-4">
             {fr ? "Conditions d'utilisation" : "Terms of Service"}
-          </h2>
+          </h1>
           <p className="text-muted-foreground leading-relaxed">
             {fr
               ? `Les présentes Conditions d'utilisation (« Conditions ») régissent l'utilisation de la plateforme GoWin Sportsbook (« GoWin », « nous » ou « notre ») et constituent un accord juridiquement contraignant entre vous et GoWin. Veuillez les lire attentivement. En créant un compte ou en utilisant nos services, vous acceptez d'être lié par ces Conditions.`
@@ -232,7 +232,7 @@ export default function TermsOfService() {
           </div>
         </Section>
 
-        <div className="border-t border-border pt-8 text-center text-xs text-muted-foreground/60 space-y-2">
+        <div className="border-t border-border pt-8 text-center text-xs text-muted-foreground space-y-2">
           <p>© {YEAR} GoWin Sportsbook. {t("footer.rights")}</p>
           <div className="flex items-center justify-center gap-4">
             <Link href="/privacy" className="hover:text-foreground transition-colors">{t("footer.privacy")}</Link>
@@ -248,7 +248,7 @@ export default function TermsOfService() {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="space-y-3">
-      <h3 className="text-lg font-bold text-foreground border-l-2 border-primary pl-3">{title}</h3>
+      <h2 className="text-lg font-bold text-foreground border-l-2 border-primary pl-3">{title}</h2>
       <div className="text-muted-foreground leading-relaxed pl-0">{children}</div>
     </section>
   );

@@ -12,15 +12,15 @@ Replit (dev)  →  GitHub (sergems/gowin)  →  Linode 172.105.149.205  →  gow
 
 | Situation | Path |
 |---|---|
-| Code change, new feature, schema tweak | **[Standard deploy](#standard-deploy)** — migrations run automatically |
+| Code change, new feature, schema tweak | **[Standard deploy](#standard-deploy)** — apply migrations manually |
 | First-ever install on a fresh server | **[First install](#first-install-fresh-server)** |
-| Want to wipe all production data and reload from `btk.sql` | **[Full reset](#full-database-reset)** — destructive, use with care |
+| Want to wipe all production data and start from an empty schema | **[Full reset](#full-database-reset)** — destructive, use with care |
 
 ---
 
 ## Standard deploy
 
-Use this for all normal updates. Migrations are applied automatically when the container starts — no database drop needed.
+Use this for all normal updates. **Migrations are NOT applied automatically** — apply them manually after pulling, before rebuilding. Take a backup first (see Step 4).
 
 ### Step 1 — Push the latest code to GitHub
 
@@ -53,15 +53,22 @@ git pull
 
 ---
 
-### Step 4 — Rebuild and restart the app
+### Step 4 — Back up, apply migrations, rebuild
+
+The image does **not** run DDL at startup. Take a backup, apply any new migration files, then rebuild:
 
 ```bash
+mkdir -p backups
+docker compose exec db pg_dump -U gowin gowindb > backups/backup_$(date +%Y%m%d_%H%M%S).sql
+docker compose exec -T db psql -U gowin -d gowindb < migrations/v4.sql
+docker compose exec -T db psql -U gowin -d gowindb < migrations/v5-performance.sql
+docker compose exec -T db psql -U gowin -d gowindb < migrations/v6-kelpay.sql
+docker compose exec -T db psql -U gowin -d gowindb < migrations/v7-kelpay-indexes.sql
 docker compose up --build -d
 ```
 
-When the container starts, `scripts/schema.sql` runs automatically (via `docker-entrypoint.sh`).
-It is fully idempotent — every `CREATE TABLE`, `ALTER TABLE ADD COLUMN`, and enum `ADD VALUE`
-uses `IF NOT EXISTS`, so it safely adds new columns and tables without touching existing data.
+Only apply migrations that are new since the last deploy. `migrations/*.sql` are idempotent;
+`scripts/schema.sql` is used only for a fresh database, never on an existing one.
 
 First rebuild takes 5–10 minutes; subsequent rebuilds are faster.
 
@@ -96,15 +103,12 @@ docker compose logs -f app
 You are looking for this exact sequence:
 
 ```
-[entrypoint] Waiting for PostgreSQL to be ready...
-[entrypoint] PostgreSQL is ready.
-[entrypoint] Applying database schema...
-[entrypoint] Schema applied.
-[entrypoint] Starting API server...
 {"msg":"WebSocket server attached on /ws"}
 {"msg":"Server listening","port":8080}
 {"msg":"Live sync workers started"}
 ```
+
+There is no `[entrypoint]` output — the image starts the API directly.
 
 Press **Ctrl+C** once the server is up.
 
@@ -123,7 +127,7 @@ Open **https://gowinrdc.com** and check:
 | Login / Register | Auth works |
 | Forgot password | OTP email sent; reset-password page works |
 | Wallet | Deposit and withdrawal flows work |
-| Admin → Settings | PawaPay config present; USD/CDF rate controls visible |
+| Admin → Settings | Kelpay config present; USD/CDF rate controls visible |
 | Admin → Slides | Can upload, reorder, and delete banner slides |
 | Admin → Branches | Branch list shows; can create/edit branches |
 | Admin → Users | Wallet balances shown; can reset passwords, credit/debit wallets |
@@ -177,7 +181,9 @@ SMTP_FROM=GoWin <no-reply@gowinrdc.com>
 APP_URL=https://gowinrdc.com
 ```
 
-> **Note:** PawaPay credentials and the JWT secret live in the database `settings` table — they come in via the seed data in `schema.sql` and do not go in `.env`.
+> **Note:** Kelpay credentials and the JWT secret live in the database `settings` table.
+> `migrations/v6-kelpay.sql` seeds the default Kelpay keys; the merchant code and API token are
+> entered in Admin → Settings. Nothing payment-related goes in `.env`.
 
 Save and exit: **Ctrl+X → Y → Enter**
 
@@ -242,25 +248,27 @@ Follow [Step 6](#step-6--watch-the-startup-logs) and [Step 7](#step-7--verify-th
 
 ## Full database reset
 
-> ⚠️ **Destructive.** This permanently deletes all production data and replaces it with the snapshot in `btk.sql`. Take a backup first.
+> ⚠️ **Destructive.** This permanently deletes all production data and recreates an empty schema.
+> There is no bundled data snapshot — `btk.sql` was removed because it contained live credentials.
 
-Use only if you want to wipe production data back to a known snapshot (e.g. after major testing, or to sync prod with the dev seed).
+Use only for a genuinely fresh install or intentional recovery, never for routine updates.
 
 ### 1 — Back up the current database
 
 ```bash
 cd /var/www/gowin
-docker compose exec db pg_dump -U gowin gowindb > backup_$(date +%Y%m%d_%H%M%S).sql
-ls -lh backup_*.sql
+mkdir -p backups
+docker compose exec db pg_dump -U gowin gowindb > backups/backup_$(date +%Y%m%d_%H%M%S).sql
+ls -lh backups/backup_*.sql
 ```
 
 Confirm the file is non-zero in size before continuing.
 
-### 2 — Pull the latest code (includes btk.sql)
+### 2 — Pull the latest code
 
 ```bash
 git pull
-ls -lh btk.sql
+ls -lh scripts/schema.sql
 ```
 
 ### 3 — Stop the app and drop all tables
@@ -270,25 +278,26 @@ docker compose stop app
 docker compose exec db psql -U gowin -d gowindb -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
 ```
 
-### 4 — Restore from btk.sql
+### 4 — Apply the clean schema and migrations
 
 ```bash
-docker compose exec -T db psql -U gowin -d gowindb < btk.sql
+docker compose exec -T db psql -U gowin -d gowindb < scripts/schema.sql
+docker compose exec -T db psql -U gowin -d gowindb < migrations/v4.sql
+docker compose exec -T db psql -U gowin -d gowindb < migrations/v5-performance.sql
+docker compose exec -T db psql -U gowin -d gowindb < migrations/v6-kelpay.sql
+docker compose exec -T db psql -U gowin -d gowindb < migrations/v7-kelpay-indexes.sql
 ```
 
-Verify:
+Verify the tables exist (counts will be zero until users register and sync runs):
 
 ```bash
 docker compose exec db psql -U gowin -d gowindb -c "\dt"
-docker compose exec db psql -U gowin -d gowindb -c "SELECT COUNT(*) FROM users;"
-docker compose exec db psql -U gowin -d gowindb -c "SELECT COUNT(*) FROM fixtures;"
 ```
 
 ### 5 — Rebuild, start, copy slides
 
 ```bash
 docker compose up --build -d
-docker compose cp artifacts/api-server/uploads/slides/. app:/app/uploads/slides/
 ```
 
 Then follow [Step 6](#step-6--watch-the-startup-logs) and [Step 7](#step-7--verify-the-live-site).
@@ -297,9 +306,8 @@ Then follow [Step 6](#step-6--watch-the-startup-logs) and [Step 7](#step-7--veri
 
 ## Troubleshooting
 
-**Schema migration not running / missing columns**
-→ Check: `docker compose logs app | grep entrypoint`
-→ The line `[entrypoint] Schema applied.` confirms it ran. If absent, the container exited before that point — check for earlier errors.
+**Missing columns / tables after deploy**
+→ Migrations are manual. Re-run the relevant `migrations/*.sql` file against `gowindb` and check for SQL errors before restarting the app.
 
 **Slide images missing after rebuild**
 → The `slides` Docker volume persists across rebuilds, but new images from git must be copied in manually.
@@ -312,8 +320,8 @@ docker compose stop app
 docker compose exec db psql -U gowin -d gowindb -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
 ```
 
-**`btk.sql` restore prints errors about roles or extensions**
-→ Warnings about `postgres` role ownership are harmless on a single-user Postgres setup.
+**Schema restore prints errors about roles or extensions**
+→ `scripts/schema.sql` was generated with `--no-owner --no-privileges`, so ownership warnings should not occur.
 → `ERROR: relation already exists` means the drop didn't complete — re-run Step 3 of the full reset.
 
 **No fixtures showing after deploy**
@@ -325,7 +333,7 @@ docker compose exec db psql -U gowin -d gowindb -c "DROP SCHEMA public CASCADE; 
 → Check: `docker compose ps` and `docker compose logs app`
 
 **`payment_clerk` role error on startup**
-→ Handled automatically by `schema.sql`. Check: `docker compose logs app | grep entrypoint`
+→ The role is a JS enum, not a Postgres role. If auth fails after a reset, re-apply `scripts/schema.sql` and the migrations.
 
 **SSL certificate expired**
 → Run: `certbot renew && certbot certificates`
@@ -351,7 +359,7 @@ docker compose exec db psql -U gowin -d gowindb -c "DROP SCHEMA public CASCADE; 
 | Start after a server reboot | `cd /var/www/gowin && docker compose up -d` |
 | Open a database shell | `docker compose exec db psql -U gowin -d gowindb` |
 | Back up the database | `docker compose exec db pg_dump -U gowin gowindb > backup_$(date +%Y%m%d).sql` |
-| Full DB reset from btk.sql | See [Full database reset](#full-database-reset) above |
+| Fresh database setup | See [Full database reset](#full-database-reset) above |
 | Rollback to a previous version | `git log --oneline -5` → `git checkout <hash>` → `docker compose up --build -d` |
 | Renew SSL manually | `certbot renew` |
 | Check disk usage | `df -h` |

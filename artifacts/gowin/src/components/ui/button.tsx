@@ -15,6 +15,10 @@ const buttonVariants = cva(
            "bg-primary text-primary-foreground border border-primary-border",
         destructive:
           "bg-destructive text-destructive-foreground shadow-sm border-destructive-border",
+        amber:
+          "bg-amber-500 text-white border border-amber-500 shadow-sm hover:bg-amber-600",
+        premiumDestructive:
+          "bg-destructive text-destructive-foreground border border-destructive shadow-[0_10px_24px_-14px_rgba(239,68,68,0.9)] hover:bg-destructive/90",
         outline:
           // @replit Shows the background color of whatever card / sidebar / accent background it is inside of.
           // Inherits the current text color. Uses shadow-xs. no shadow on active

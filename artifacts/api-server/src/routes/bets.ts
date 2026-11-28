@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { randomInt } from "crypto";
 import { db, betsTable, betSelectionsTable, walletsTable, transactionsTable, fixturesTable, usersTable, teamsTable, leaguesTable, oddsTable, marketsTable, settingsTable, betBookingsTable, lotteryTicketsTable, lotteryGamesTable, lotteryDrawsTable, branchesTable } from "@workspace/db";
 import { eq, desc, and, count, inArray, ne } from "drizzle-orm";
 import { requireAuth, requireAdmin, requireAdminOrManager, type AuthRequest } from "../middlewares/auth";
@@ -22,7 +23,7 @@ async function getSetting(key: string): Promise<string | null> {
 const CODE_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 
 function generateCode(): string {
-  return Array.from({ length: 6 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join("");
+  return Array.from({ length: 6 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join("");
 }
 
 async function uniqueBetCode(): Promise<string> {
@@ -479,7 +480,7 @@ router.get("/bets/:id", requireAuth, async (req: AuthRequest, res): Promise<void
 
 const SHARE_CODE_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 function generateShareCode(): string {
-  return Array.from({ length: 8 }, () => SHARE_CODE_CHARS[Math.floor(Math.random() * SHARE_CODE_CHARS.length)]).join("");
+  return Array.from({ length: 8 }, () => SHARE_CODE_CHARS[randomInt(SHARE_CODE_CHARS.length)]).join("");
 }
 async function uniqueShareBookingCode(): Promise<string> {
   for (let i = 0; i < 20; i++) {

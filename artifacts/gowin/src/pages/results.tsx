@@ -68,7 +68,7 @@ function ResultCard({ fixture }: { fixture: any }) {
         {hasScore ? (
           <>
             <span className={`text-xs md:text-sm font-black tabular-nums w-3.5 md:w-4 text-center ${homeWin ? "text-foreground" : "text-muted-foreground"}`}>{fixture.scoreHome}</span>
-            <span className="text-muted-foreground/50 text-[10px]">–</span>
+            <span className="text-muted-foreground text-[10px]">–</span>
             <span className={`text-xs md:text-sm font-black tabular-nums w-3.5 md:w-4 text-center ${awayWin ? "text-foreground" : "text-muted-foreground"}`}>{fixture.scoreAway}</span>
           </>
         ) : (
@@ -82,7 +82,7 @@ function ResultCard({ fixture }: { fixture: any }) {
         <Logo src={fixture.awayTeam?.logo} alt={fixture.awayTeam?.name ?? ""} size={16} />
       </div>
       <div className="shrink-0 flex items-center gap-0.5 md:gap-1 pl-1 border-l border-border/50 ml-0.5 md:ml-1">
-        <span className="text-[9px] md:text-[10px] text-muted-foreground/60 tabular-nums">{fmtUTCTime(fixture.displayTime ?? fixture.startTime)}</span>
+        <span className="text-[9px] md:text-[10px] text-muted-foreground tabular-nums">{fmtUTCTime(fixture.displayTime ?? fixture.startTime)}</span>
         <span className="text-[8px] md:text-[9px] font-bold text-muted-foreground bg-accent/60 px-0.5 md:px-1 py-px rounded">FT</span>
       </div>
     </div>
@@ -104,7 +104,7 @@ function LiveCard({ fixture }: { fixture: any }) {
       </div>
       <div className="shrink-0 flex items-center gap-0.5 md:gap-1 px-1 md:px-1.5">
         <span className={`text-xs md:text-sm font-black tabular-nums w-3.5 md:w-4 text-center ${homeLeading ? "text-foreground" : "text-muted-foreground"}`}>{homeScore}</span>
-        <span className="text-muted-foreground/50 text-[10px]">:</span>
+        <span className="text-muted-foreground text-[10px]">:</span>
         <span className={`text-xs md:text-sm font-black tabular-nums w-3.5 md:w-4 text-center ${awayLeading ? "text-foreground" : "text-muted-foreground"}`}>{awayScore}</span>
       </div>
       <div className="flex items-center gap-1 md:gap-1.5 flex-1 min-w-0 justify-end">
@@ -235,7 +235,7 @@ function SportTabs({
           >
             <span>{meta?.icon ?? "🏟️"}</span>
             <span>{s.name}</span>
-            <span className={`tabular-nums ${isActive ? "text-primary-foreground/70" : "text-muted-foreground/60"}`}>
+            <span className={`tabular-nums ${isActive ? "text-primary-foreground/70" : "text-muted-foreground"}`}>
               {s.count}
             </span>
           </button>
@@ -266,7 +266,7 @@ function LeagueBlock({
       <div className="flex items-center gap-2 px-0.5">
         <Logo src={league.leagueLogo} alt={league.leagueName} size={14} />
         <span className="text-xs font-semibold uppercase tracking-wide text-foreground">{league.leagueName}</span>
-        <span className="text-xs text-muted-foreground/60 tabular-nums">{league.fixtures.length}</span>
+        <span className="text-xs text-muted-foreground tabular-nums">{league.fixtures.length}</span>
       </div>
       <div className={`grid ${gridCols} gap-1.5 md:gap-3`}>
         {visible.map((f) => renderCard(f))}
@@ -421,7 +421,7 @@ function LiveSection() {
         </p>
         <div className="text-right">
           <p className="text-xs font-mono text-muted-foreground">{timeStr}</p>
-          <p className="text-[10px] text-muted-foreground/50">{t("results.auto_refresh")}</p>
+          <p className="text-[10px] text-muted-foreground">{t("results.auto_refresh")}</p>
         </div>
       </div>
 

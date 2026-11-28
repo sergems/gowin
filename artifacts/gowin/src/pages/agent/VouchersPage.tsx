@@ -86,11 +86,11 @@ export default function AgentVouchersPage() {
   return (
     <div className="p-6 max-w-5xl mx-auto">
       <div className="mb-6">
-        <h1 className="text-2xl font-bold text-white flex items-center gap-2">
-          <Ticket className="w-7 h-7 text-emerald-400" />
+        <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
+          <Ticket className="w-7 h-7 text-primary" />
           {t("agent.vouchers.title")}
         </h1>
-        <p className="text-zinc-400 mt-1">{t("agent.vouchers.desc")}</p>
+        <p className="text-muted-foreground mt-1">{t("agent.vouchers.desc")}</p>
       </div>
 
       {printedCode && (
@@ -98,69 +98,69 @@ export default function AgentVouchersPage() {
           <Printer className="w-5 h-5 text-blue-400 shrink-0 mt-0.5" />
           <div className="flex-1">
             <p className="font-semibold text-blue-300">{t("agent.vouchers.printed_msg")}</p>
-            <p className="text-sm text-zinc-300 mt-1 font-mono">{printedCode.code} · {formatCurrency(printedCode.value)}</p>
+            <p className="text-sm text-foreground mt-1 font-mono">{printedCode.code} · {formatCurrency(printedCode.value)}</p>
             <button onClick={() => printReceipt(printedCode.code, printedCode.value)}
               className="mt-2 text-xs text-blue-400 hover:text-blue-300 underline">{t("agent.vouchers.print_again")}</button>
           </div>
-          <button onClick={() => setPrintedCode(null)} className="text-zinc-400 hover:text-white">✕</button>
+          <button onClick={() => setPrintedCode(null)} className="text-muted-foreground hover:text-foreground">✕</button>
         </div>
       )}
 
       <div className="grid grid-cols-3 gap-4 mb-6">
-        <div className="bg-zinc-800 border border-zinc-700 rounded-xl p-4 text-center">
-          <p className="text-2xl font-bold text-white">{stats.total}</p>
-          <p className="text-xs text-zinc-500 mt-0.5">{t("agent.vouchers.total")}</p>
+        <div className="bg-card border border-border rounded-xl p-4 text-center">
+          <p className="text-2xl font-bold text-foreground">{stats.total}</p>
+          <p className="text-xs text-muted-foreground mt-0.5">{t("agent.vouchers.total")}</p>
         </div>
-        <div className="bg-zinc-800 border border-zinc-700 rounded-xl p-4 text-center">
-          <p className="text-2xl font-bold text-emerald-400">{stats.available}</p>
-          <p className="text-xs text-zinc-500 mt-0.5">{t("agent.vouchers.available")}</p>
+        <div className="bg-card border border-border rounded-xl p-4 text-center">
+          <p className="text-2xl font-bold text-primary">{stats.available}</p>
+          <p className="text-xs text-muted-foreground mt-0.5">{t("agent.vouchers.available")}</p>
         </div>
-        <div className="bg-zinc-800 border border-zinc-700 rounded-xl p-4 text-center">
+        <div className="bg-card border border-border rounded-xl p-4 text-center">
           <p className="text-2xl font-bold text-blue-400">{stats.sold}</p>
-          <p className="text-xs text-zinc-500 mt-0.5">{t("agent.vouchers.sold_label")}</p>
+          <p className="text-xs text-muted-foreground mt-0.5">{t("agent.vouchers.sold_label")}</p>
         </div>
       </div>
 
       <div className="flex gap-2 mb-4">
         {(["all", "available", "sold", "printed"] as const).map((f) => (
           <button key={f} onClick={() => setFilter(f)}
-            className={`text-xs px-3 py-1.5 rounded-lg font-medium transition-colors capitalize ${filter === f ? "bg-emerald-600 text-white" : "bg-zinc-800 text-zinc-400 hover:bg-zinc-700"}`}>
+            className={`text-xs px-3 py-1.5 rounded-lg font-medium transition-colors capitalize ${filter === f ? "bg-primary text-foreground" : "bg-card text-muted-foreground hover:bg-accent"}`}>
             {filterLabels[f]}
           </button>
         ))}
       </div>
 
       {isLoading ? (
-        <div className="text-zinc-400 text-center py-16">{t("agent.vouchers.loading")}</div>
+        <div className="text-muted-foreground text-center py-16">{t("agent.vouchers.loading")}</div>
       ) : filtered.length === 0 ? (
-        <div className="text-center py-16 text-zinc-500">
+        <div className="text-center py-16 text-muted-foreground">
           <Ticket className="w-12 h-12 mx-auto mb-3 opacity-30" />
           <p>{t("agent.vouchers.none")}</p>
         </div>
       ) : (
-        <div className="bg-zinc-800 border border-zinc-700 rounded-xl overflow-hidden">
-          <table className="w-full text-sm">
+        <div className="bg-card border border-border rounded-xl overflow-hidden">
+          <div className="overflow-x-auto"><table className="w-full min-w-[560px] text-sm">
             <thead>
-              <tr className="border-b border-zinc-700 text-xs text-zinc-500 uppercase tracking-wider">
+              <tr className="border-b border-border text-xs text-muted-foreground uppercase tracking-wider">
                 <th className="px-5 py-3 text-left">{t("agent.vouchers.col_code")}</th>
                 <th className="px-5 py-3 text-left">{t("agent.vouchers.col_value")}</th>
                 <th className="px-5 py-3 text-left">{t("agent.vouchers.col_status")}</th>
                 <th className="px-5 py-3 text-right">{t("agent.vouchers.col_actions")}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-700/50">
+            <tbody className="divide-y divide-border/50">
               {filtered.map((v) => {
                 const isAvailable = !v.isRedeemed && !v.soldAt;
                 return (
-                  <tr key={v.id} className="hover:bg-zinc-700/30">
-                    <td className="px-5 py-3 font-mono text-white">{v.code}</td>
-                    <td className="px-5 py-3 text-emerald-400 font-semibold">{formatCurrency(v.value)}</td>
+                  <tr key={v.id} className="hover:bg-accent/30">
+                    <td className="px-5 py-3 font-mono text-foreground">{v.code}</td>
+                    <td className="px-5 py-3 text-primary font-semibold">{formatCurrency(v.value)}</td>
                     <td className="px-5 py-3">
                       {v.isRedeemed
-                        ? <span className="text-xs px-2 py-0.5 rounded-full bg-zinc-700 text-zinc-400">{t("agent.vouchers.status_redeemed")}</span>
+                        ? <span className="text-xs px-2 py-0.5 rounded-full bg-border text-muted-foreground">{t("agent.vouchers.status_redeemed")}</span>
                         : v.soldAt
                           ? <span className="text-xs px-2 py-0.5 rounded-full bg-blue-900/50 text-blue-400">{t("agent.vouchers.status_sold")}</span>
-                          : <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-900/50 text-emerald-400">{t("agent.vouchers.status_available")}</span>}
+                          : <span className="text-xs px-2 py-0.5 rounded-full bg-primary/20/50 text-primary">{t("agent.vouchers.status_available")}</span>}
                     </td>
                     <td className="px-5 py-3 text-right">
                       {isAvailable && (
@@ -174,7 +174,7 @@ export default function AgentVouchersPage() {
                           <button
                             onClick={async () => { if (await confirm(t("agent.vouchers.sell_confirm"), { confirmLabel: "Sell", cancelLabel: "Cancel" })) sellMut.mutate(v.id); }}
                             disabled={sellMut.isPending}
-                            className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-900/40 hover:bg-emerald-900/70 text-emerald-400 text-xs font-medium transition-colors disabled:opacity-50">
+                            className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-primary/20/40 hover:bg-primary/20/70 text-primary text-xs font-medium transition-colors disabled:opacity-50">
                             <ShoppingCart className="w-3.5 h-3.5" /> {t("agent.vouchers.sell")}
                           </button>
                         </div>
@@ -184,7 +184,7 @@ export default function AgentVouchersPage() {
                 );
               })}
             </tbody>
-          </table>
+          </table></div>
         </div>
       )}
     </div>

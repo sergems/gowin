@@ -11,6 +11,7 @@ interface AuthContextType {
   logout: () => void;
   refreshUser: () => Promise<void>;
   token: string | null;
+  setAuthToken: (token: string | null) => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -68,7 +69,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user: user || null, isLoading, login, register, logout, refreshUser, token }}>
+    <AuthContext.Provider value={{ user: user || null, isLoading, login, register, logout, refreshUser, token, setAuthToken: handleSetToken }}>
       {children}
     </AuthContext.Provider>
   );

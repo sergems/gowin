@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+﻿import { useState, useEffect, useRef } from "react";
 import { useListUsers, useCreditWallet, useDebitWallet, getListUsersQueryKey } from "@workspace/api-client-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { TranslationKey } from "@/lib/i18n";
@@ -20,7 +20,7 @@ const ROLE_LABELS: Record<string, { label: string; color: string }> = {
   admin:        { label: "Admin",         color: "bg-primary text-primary-foreground" },
   manager:      { label: "Manager",       color: "bg-emerald-600 text-white" },
   branch_admin: { label: "Branch Admin",  color: "bg-blue-600 text-white" },
-  agent:        { label: "Agent",         color: "bg-violet-600 text-white" },
+  agent:        { label: "Agent",         color: "bg-sky-600 text-white" },
   payout:       { label: "Payout Clerk",  color: "bg-amber-600 text-white" },
   user:         { label: "User",          color: "bg-muted text-muted-foreground" },
 };
@@ -87,12 +87,18 @@ export default function AdminUsers() {
   const handleSearchChange = (val: string) => {
     setSearchInput(val);
     if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => setSearch(val.trim()), 350);
+    debounceRef.current = setTimeout(() => { setSearch(val.trim()); setPage(1); }, 350);
   };
-  const clearSearch = () => { setSearchInput(""); setSearch(""); };
+  const clearSearch = () => { setSearchInput(""); setSearch(""); setPage(1); };
   useEffect(() => () => { if (debounceRef.current) clearTimeout(debounceRef.current); }, []);
 
-  const { data, isLoading } = useListUsers(search ? { search } : undefined);
+  const [page, setPage] = useState(1);
+  const limit = 20;
+  const roleFilter = activeTab === "all" ? undefined : activeTab;
+  const listParams = { page, limit, search: search || undefined, role: roleFilter } as any;
+  const { data, isLoading } = useListUsers(listParams, {
+    query: { queryKey: getListUsersQueryKey(listParams) },
+  });
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const { token, user: currentUser } = useAuth();
@@ -133,7 +139,9 @@ export default function AdminUsers() {
   const [disableLoadingId, setDisableLoadingId] = useState<number | null>(null);
 
   const allUsers: AdminUser[] = (data as any)?.users || [];
-  const users = activeTab === "all" ? allUsers : allUsers.filter(u => u.role === activeTab);
+  const users = allUsers; // role filtering happens server-side
+  const totalUsers = (data as any)?.total ?? allUsers.length;
+  const totalPages = Math.max(1, Math.ceil(totalUsers / limit));
 
   const openWalletDialog = (user: AdminUser, type: "credit" | "debit") => {
     setSelectedUser(user); setActionType(type); setIsWalletDialogOpen(true);
@@ -293,12 +301,12 @@ export default function AdminUsers() {
       {/* Role tabs */}
       <div className="flex gap-1 border-b border-border pb-0">
         {ROLE_TABS.map(tab => {
-          const tabCount = tab.key === "all" ? allUsers.length : allUsers.filter(u => u.role === tab.key).length;
+          const tabCount = allUsers.length;
           const isActive = activeTab === tab.key;
           return (
             <button
               key={tab.key}
-              onClick={() => setActiveTab(tab.key as RoleTab)}
+              onClick={() => { setActiveTab(tab.key as RoleTab); setPage(1); }}
               className={`px-4 py-2 text-sm font-medium rounded-t-lg border-b-2 transition-colors flex items-center gap-1.5
                 ${isActive
                   ? "border-primary text-primary bg-primary/5"
@@ -433,6 +441,20 @@ export default function AdminUsers() {
         </CardContent>
       </Card>
 
+      {totalPages > 1 && (
+        <nav className="flex items-center justify-center gap-3" aria-label={t("admin.users.title")}>
+          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
+            {t("lottery.previous")}
+          </Button>
+          <span className="text-sm text-muted-foreground">
+            {t("lottery.page_x_of_y").replace("{page}", String(page)).replace("{total}", String(totalPages))}
+          </span>
+          <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>
+            {t("lottery.next_btn")}
+          </Button>
+        </nav>
+      )}
+
       {/* ── Edit User Dialog ─────────────────────────────────────────────────── */}
       <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
         <DialogContent className="sm:max-w-lg">
@@ -509,7 +531,7 @@ export default function AdminUsers() {
                     </Select>
                   </div>
                 </div>
-                <p className="text-[10px] text-muted-foreground">These are used for PawaPay mobile money deposits and withdrawals. Operators: M-Pesa (Vodacom), Airtel Money, Orange Money.</p>
+                <p className="text-[10px] text-muted-foreground">These are used for Kelpay mobile money deposits and withdrawals. Operators: M-Pesa (Vodacom), Airtel Money, Orange Money.</p>
               </div>
 
               {/* Role & Access section */}

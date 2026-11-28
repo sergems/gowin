@@ -4,19 +4,20 @@ import { db, usersTable, walletsTable, betsTable, vouchersTable, transactionsTab
 import { eq, count, sum, desc, and, gte, lte, sql, or, inArray, asc } from "drizzle-orm";
 import { betSelectionsTable } from "@workspace/db";
 import { requireBranchAdmin, requireAdmin, type AuthRequest } from "../middlewares/auth";
+import { randomInt } from "crypto";
 
 const router = Router();
 
 function generateTempPassword(): string {
   const chars = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
   let result = "";
-  for (let i = 0; i < 10; i++) result += chars[Math.floor(Math.random() * chars.length)];
+  for (let i = 0; i < 10; i++) result += chars[randomInt(chars.length)];
   return result;
 }
 
 async function generatePublicId(): Promise<number> {
   for (let i = 0; i < 20; i++) {
-    const id = Math.floor(Math.random() * 900000) + 100000;
+    const id = randomInt(100000, 1000000);
     const existing = await db.select({ id: usersTable.id }).from(usersTable).where(eq(usersTable.publicId, id)).limit(1);
     if (existing.length === 0) return id;
   }
@@ -409,7 +410,7 @@ router.patch("/branch/bets/:id/void", requireBranchAdmin, async (req: AuthReques
     const newBalance = parseFloat(wallet.balance) + parseFloat(bet.stake as any);
     await db.update(walletsTable)
       .set({ balance: String(newBalance.toFixed(2)) })
-      .where(eq(walletsTable.userId, targetUserId));
+      .where(eq(walletsTable.id, wallet.id));
     await db.insert(transactionsTable).values({
       walletId: wallet.id,
       amount: String(bet.stake),

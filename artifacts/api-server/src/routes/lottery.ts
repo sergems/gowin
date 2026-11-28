@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { randomInt } from "crypto";
 import { db, lotteryGamesTable, lotteryDrawsTable, lotteryTicketsTable, walletsTable, transactionsTable, usersTable, branchesTable } from "@workspace/db";
 import { DEFAULT_PAYOUT_CONFIG, DEFAULT_ENABLED_PLAY_TYPES } from "@workspace/db";
 import { eq, desc, and, count, sql, gt } from "drizzle-orm";
@@ -398,7 +399,7 @@ router.post("/lottery/tickets", requireAuth, async (req: AuthRequest, res): Prom
 // ── Lottery ticket code generation ──────────────────────────────────────────
 const LOTTERY_CODE_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 function generateLotteryCode(): string {
-  return Array.from({ length: 6 }, () => LOTTERY_CODE_CHARS[Math.floor(Math.random() * LOTTERY_CODE_CHARS.length)]).join("");
+  return Array.from({ length: 6 }, () => LOTTERY_CODE_CHARS[randomInt(LOTTERY_CODE_CHARS.length)]).join("");
 }
 async function uniqueLotteryCode(): Promise<string> {
   for (let attempt = 0; attempt < 20; attempt++) {
@@ -629,9 +630,9 @@ router.post("/admin/lottery/draws/:id/settle", requireAdmin, async (req, res): P
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
     if (msg.includes("not found")) {
-      res.status(404).json({ error: msg });
+      res.status(404).json({ error: "Draw not found" });
     } else if (msg.includes("already settled")) {
-      res.status(400).json({ error: msg });
+      res.status(400).json({ error: "Draw already settled" });
     } else {
       res.status(500).json({ error: "Settlement failed" });
     }

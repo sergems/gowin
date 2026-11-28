@@ -1,164 +1,85 @@
-# GoWin — Deploy + Full Database Reset
-### Push latest code to gowinrdc.com and replace production data with btk.sql
+# GoWin — Fresh database setup on the production server
 
-> ⚠️ **This wipes all production data permanently.** A backup is taken in Step 3 — do not skip it.
+> This replaces the old "restore from btk.sql" procedure. The bundled dump was removed because it
+> contained live credentials. A reset now recreates an **empty** schema; users, fixtures and bets
+> start from zero and are repopulated by registration and the live sync workers.
 
----
-
-## Step 1 — Push the latest code to GitHub
-
-Run these commands in the Replit shell:
-
-```bash
-git add .
-git commit -m "deploy with db reset"
-git push origin main
-```
-
-Then open **https://github.com/sergems/gowin** and confirm the new commit appears at the top before continuing.
+⚠️ **Destructive.** This permanently deletes all production data. Take a backup first.
 
 ---
 
-## Step 2 — SSH into the server
+## Step 1 — Back up the current database
 
 ```bash
 ssh root@172.105.149.205
+cd /var/www/gowin
+mkdir -p backups
+docker compose exec db pg_dump -U gowin gowindb > backups/backup_$(date +%Y%m%d_%H%M%S).sql
+ls -lh backups/backup_*.sql
 ```
 
-Enter the root password when prompted. All remaining steps run on the server.
+Confirm the backup is non-zero in size before continuing.
 
----
-
-## Step 3 — Pull the latest code (includes btk.sql)
+## Step 2 — Pull the latest code
 
 ```bash
 cd /var/www/gowin
 git pull
-ls -lh btk.sql
+ls -lh scripts/schema.sql
 ```
 
-Confirm `btk.sql` is listed and its size is around **12 MB** before continuing.
-
----
-
-## Step 4 — Back up the current production database
-
-```bash
-docker compose exec db pg_dump -U gowin gowindb > backup_$(date +%Y%m%d_%H%M%S).sql
-ls -lh backup_*.sql
-```
-
-Confirm the backup file is **non-zero in size**. If it is 0 bytes, do not continue — something is wrong with the database connection.
-
----
-
-## Step 5 — Stop the app and wipe the database
+## Step 3 — Stop the app and drop the schema
 
 ```bash
 docker compose stop app
 docker compose exec db psql -U gowin -d gowindb -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
 ```
 
-Expected output: `DROP SCHEMA` then `CREATE SCHEMA`. If you see "other users are connected", the `stop app` above may not have completed — wait a few seconds and retry.
-
----
-
-## Step 6 — Restore from btk.sql
+## Step 4 — Apply the clean schema and migrations
 
 ```bash
-docker compose exec -T db psql -U gowin -d gowindb < btk.sql
+docker compose exec -T db psql -U gowin -d gowindb < scripts/schema.sql
+docker compose exec -T db psql -U gowin -d gowindb < migrations/v4.sql
+docker compose exec -T db psql -U gowin -d gowindb < migrations/v5-performance.sql
+docker compose exec -T db psql -U gowin -d gowindb < migrations/v6-kelpay.sql
+docker compose exec -T db psql -U gowin -d gowindb < migrations/v7-kelpay-indexes.sql
 ```
 
-This will take a minute. When it finishes, verify the data loaded correctly:
+Verify:
 
 ```bash
 docker compose exec db psql -U gowin -d gowindb -c "\dt"
-docker compose exec db psql -U gowin -d gowindb -c "SELECT COUNT(*) FROM users;"
-docker compose exec db psql -U gowin -d gowindb -c "SELECT COUNT(*) FROM fixtures;"
 ```
 
-You should see ~35 tables listed and non-zero row counts.
-
----
-
-## Step 7 — Rebuild and start the app
+## Step 5 — Configure and start
 
 ```bash
 docker compose up --build -d
 ```
 
-The first rebuild takes **5–10 minutes**. The container will automatically apply `scripts/schema.sql` on startup (idempotent — safe to run on an already-seeded database).
+Then in the admin UI:
 
----
+- Set the **JWT secret** (Admin → Settings).
+- Enter the **Kelpay merchant code and API token** (Admin → Settings → Kelpay Mobile Money).
+- Register the callback URL shown there in your KECcel merchant account.
+- Set SMTP password and App URL if email is required.
 
-## Step 8 — Copy slider images into the volume
+## Step 6 — Verify
 
-```bash
-docker compose cp artifacts/api-server/uploads/slides/. app:/app/uploads/slides/
-```
-
-Confirm the images are present:
-
-```bash
-docker compose exec app ls /app/uploads/slides/
-```
-
----
-
-## Step 9 — Watch the startup logs
-
-```bash
-docker compose logs -f app
-```
-
-Wait for this exact sequence:
-
-```
-[entrypoint] Waiting for PostgreSQL to be ready...
-[entrypoint] PostgreSQL is ready.
-[entrypoint] Applying database schema...
-[entrypoint] Schema applied.
-[entrypoint] Starting API server...
-{"msg":"WebSocket server attached on /ws"}
-{"msg":"Server listening","port":8080}
-{"msg":"Live sync workers started"}
-```
-
-Press **Ctrl+C** once the server is up.
-
----
-
-## Step 10 — Verify the live site
-
-Open **https://gowinrdc.com** and check:
-
-| What to check | Expected result |
-|---|---|
-| Home page | Loads without errors; banner slider shows images |
-| Sports / Fixtures | Fixtures with odds are listed |
-| Login / Register | Auth works |
-| Admin → Settings | PawaPay config present; USD/CDF rate visible |
-| Admin → Users | User list from btk.sql is present |
-| Live odds | Odds update without page reload (WebSocket) |
+Follow Step 6 and Step 7 in [DEPLOY-STEPS.md](DEPLOY-STEPS.md). Fixtures and odds appear after
+the first AllSportsAPI sync; lottery games are seeded on API startup.
 
 ---
 
 ## Troubleshooting
 
-**`btk.sql` restore prints warnings about roles or extensions**
-→ Warnings about the `postgres` role are harmless. Ignore them.
+**`relation already exists` during schema apply** → Step 3 did not complete; stop the app and re-run it.
 
-**`ERROR: relation already exists` during restore**
-→ The DROP SCHEMA in Step 5 did not complete. Re-run Step 5 then retry Step 6.
+**No fixtures showing** → The odds filter hides fixtures with no odds. Wait for the 10-minute sync:
+```bash
+docker compose exec db psql -U gowin -d gowindb -c "SELECT COUNT(*) FROM odds;"
+```
 
-**Slide images missing**
-→ Re-run Step 8.
+**502 Bad Gateway** → The app is still starting; check `docker compose ps` and `docker compose logs app`.
 
-**502 Bad Gateway after deploy**
-→ The container is still starting. Wait 30 seconds and refresh. Check: `docker compose ps`
-
-**Lottery games missing / Lucky Numbers empty**
-→ The API server seeds lottery games on startup. Check logs for `"Lottery draw schedule: initial generation complete"`.
-
-**No fixtures showing**
-→ The odds filter hides fixtures with no odds. Live sync refreshes every 10–15 minutes — wait and reload. Check: `docker compose exec db psql -U gowin -d gowindb -c "SELECT COUNT(*) FROM odds;"`
+**Payments disabled** → Kelpay has no merchant code/token in `settings` until an admin enters them.

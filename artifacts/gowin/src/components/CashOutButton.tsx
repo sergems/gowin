@@ -13,6 +13,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Wallet, Loader2, TrendingDown, AlertTriangle, TrendingUp, Ban } from "lucide-react";
+import { getGetMyWalletQueryKey } from "@workspace/api-client-react";
 import { subscribeCashOutUpdates, onCashOutUpdate } from "@/lib/cashOutUpdates";
 
 export interface CashOutOffer {
@@ -84,8 +85,9 @@ export function CashOutButton({
     queryKey: ["cash-out-offer", betId],
     queryFn: () => fetchOffer(betId, token),
     enabled: !!token,
-    staleTime: 10_000,        // don't auto-refetch on mount if fresh
-    refetchInterval: 10_000,  // fallback poll every 10 s in case WS is down
+    staleTime: Infinity,      // refresh only on WS events or while the dialog is open
+    // Polling every history card is a request storm — only the open offer dialog polls.
+    refetchInterval: open ? 10_000 : false,
     retry: false,
   });
 
@@ -127,7 +129,7 @@ export function CashOutButton({
       setOpen(false);
       queryClient.invalidateQueries({ queryKey: ["myBets"] });
       queryClient.invalidateQueries({ queryKey: ["cash-out-offer", betId] });
-      queryClient.invalidateQueries({ queryKey: ["wallet"] });
+      queryClient.invalidateQueries({ queryKey: getGetMyWalletQueryKey() });
     } catch (err: any) {
       if (err.offer) {
         // Server returned a fresher offer — update local cache and show new amount
@@ -167,7 +169,7 @@ export function CashOutButton({
         : "Cash Out Suspended";
     return (
       <span
-        className="flex items-center gap-1.5 text-xs text-muted-foreground/60 select-none"
+        className="flex items-center gap-1.5 text-xs text-muted-foreground select-none"
         title={offer?.reason ?? "Cash Out unavailable"}
       >
         {isRecalculating

@@ -6,7 +6,7 @@
 BEGIN;
 
 -- ── 1. lottery_games: unique slug constraint rename ──────────────────────────
--- btk.sql / v3.sql created: lottery_games_slug_key
+-- legacy dump / v3.sql created: lottery_games_slug_key
 -- Drizzle expects:          lottery_games_slug_unique
 DO $$ BEGIN
     IF EXISTS (
@@ -20,7 +20,7 @@ DO $$ BEGIN
 END $$;
 
 -- ── 2. lottery_tickets: unique code constraint rename ────────────────────────
--- btk.sql / v3.sql created: lottery_tickets_code_key
+-- legacy dump / v3.sql created: lottery_tickets_code_key
 -- Drizzle expects:          lottery_tickets_code_unique
 DO $$ BEGIN
     IF EXISTS (

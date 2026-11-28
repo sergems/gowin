@@ -7,7 +7,7 @@ A full-stack sports betting platform (GoWin RDC) built as a pnpm monorepo.
 - **Frontend**: React + Vite + Tailwind CSS (`artifacts/gowin`)
 - **Backend**: Express 5 + Drizzle ORM (`artifacts/api-server`)
 - **Database**: PostgreSQL (Replit managed, `DATABASE_URL` runtime secret)
-- **Payments**: PawaPay mobile money integration
+- **Payments**: Kelpay mobile money integration
 - **Sports data**: AllSportsAPI
 - **Lottery**: APIVerve + web scrapers
 
@@ -34,16 +34,21 @@ cd artifacts/api-server && pnpm run build
 
 ## Fresh-import / blank-database setup
 
-If the database is empty (e.g. after a new import or DB reset), apply the schema dump:
+If the database is empty (e.g. after a DB reset), apply the clean schema and migrations:
 
 ```bash
 psql $DATABASE_URL -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
-psql $DATABASE_URL -f btk.sql
+psql $DATABASE_URL -f scripts/schema.sql
+psql $DATABASE_URL -f migrations/v4.sql
+psql $DATABASE_URL -f migrations/v5-performance.sql
+psql $DATABASE_URL -f migrations/v6-kelpay.sql
+psql $DATABASE_URL -f migrations/v7-kelpay-indexes.sql
 ```
 
 Then restart both workflows. The API server will seed lottery games on startup.
 
-> **Note:** `scripts/schema.sql` is stale — do not use it. `database.sql` is the full pg_dump and is the correct source of truth.
+> **Note:** `scripts/schema.sql` is a clean, schema-only dump (no data, no credentials) generated
+> from the current database. The old production dump was removed because it contained live secrets.
 
 ## Required secrets
 

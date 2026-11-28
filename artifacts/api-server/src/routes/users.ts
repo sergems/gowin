@@ -1,7 +1,8 @@
 import { Router } from "express";
 import bcrypt from "bcryptjs";
+import { randomInt } from "crypto";
 import { db, usersTable, walletsTable } from "@workspace/db";
-import { eq, ilike, count, or } from "drizzle-orm";
+import { eq, ilike, count, or, and } from "drizzle-orm";
 import { requireAdmin, requireAdminOrManager, requireAuth, type AuthRequest } from "../middlewares/auth";
 import { ListUsersQueryParams, GetUserParams } from "@workspace/api-zod";
 import { sendTempPasswordEmail } from "../lib/email";
@@ -40,7 +41,7 @@ function generateTempPassword(): string {
   const chars = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
   let result = "";
   for (let i = 0; i < 10; i++) {
-    result += chars[Math.floor(Math.random() * chars.length)];
+    result += chars[randomInt(chars.length)];
   }
   return result;
 }
@@ -55,14 +56,22 @@ router.get("/users", requireAdminOrManager, async (req: AuthRequest, res): Promi
   let query = db.select().from(usersTable).leftJoin(walletsTable, eq(walletsTable.userId, usersTable.id));
   let countQuery = db.select({ count: count() }).from(usersTable);
 
+  const roleFilter = typeof req.query.role === "string" && req.query.role ? req.query.role : undefined;
+  const conditions = [];
   if (search) {
-    const condition = or(
+    conditions.push(or(
       ilike(usersTable.username, `%${search}%`),
       ilike(usersTable.email, `%${search}%`),
       ilike(usersTable.phoneNumber, `%${search}%`)
-    );
-    query = query.where(condition) as typeof query;
-    countQuery = countQuery.where(condition) as typeof countQuery;
+    ));
+  }
+  if (roleFilter && ["admin", "user", "branch_admin", "agent", "payout", "manager", "payment_clerk"].includes(roleFilter)) {
+    conditions.push(eq(usersTable.role, roleFilter as any));
+  }
+  if (conditions.length > 0) {
+    const combined = conditions.length === 1 ? conditions[0] : and(...conditions);
+    query = query.where(combined) as typeof query;
+    countQuery = countQuery.where(combined) as typeof countQuery;
   }
 
   const [totalResult] = await countQuery;
@@ -158,7 +167,7 @@ router.patch("/users/:id", requireAdminOrManager, async (req: AuthRequest, res):
 });
 
 // ── PATCH /users/:id/role ─────────────────────────────────────────────────────
-router.patch("/users/:id/role", requireAdminOrManager, async (req: AuthRequest, res): Promise<void> => {
+router.patch("/users/:id/role", requireAdmin, async (req: AuthRequest, res): Promise<void> => {
   const id = parseInt(req.params.id as string);
   if (isNaN(id)) {
     res.status(400).json({ error: "Invalid user ID" });
@@ -173,6 +182,11 @@ router.patch("/users/:id/role", requireAdminOrManager, async (req: AuthRequest, 
 
   if (id === req.userId && role === "user") {
     res.status(400).json({ error: "You cannot remove your own admin role" });
+    return;
+  }
+  // Only an admin can grant the admin role; requireAdmin already enforces that.
+  if (role === "admin" && req.userRole !== "admin") {
+    res.status(403).json({ error: "Only an admin can grant the admin role" });
     return;
   }
 
@@ -191,7 +205,7 @@ router.patch("/users/:id/role", requireAdminOrManager, async (req: AuthRequest, 
 });
 
 // ── PATCH /users/:id/disable — block / unblock ────────────────────────────────
-router.patch("/users/:id/disable", requireAdminOrManager, async (req: AuthRequest, res): Promise<void> => {
+router.patch("/users/:id/disable", requireAdmin, async (req: AuthRequest, res): Promise<void> => {
   const id = parseInt(req.params.id as string);
   if (isNaN(id)) {
     res.status(400).json({ error: "Invalid user ID" });
@@ -238,7 +252,7 @@ router.patch("/users/:id/disable", requireAdminOrManager, async (req: AuthReques
 });
 
 // ── POST /users/:id/reset-password — admin-initiated temp password ─────────────
-router.post("/users/:id/reset-password", requireAdminOrManager, async (req: AuthRequest, res): Promise<void> => {
+router.post("/users/:id/reset-password", requireAdmin, async (req: AuthRequest, res): Promise<void> => {
   const id = parseInt(req.params.id as string);
   if (isNaN(id)) {
     res.status(400).json({ error: "Invalid user ID" });
@@ -266,12 +280,21 @@ router.post("/users/:id/reset-password", requireAdminOrManager, async (req: Auth
   const emailSent = await sendTempPasswordEmail(user.email, user.username, tempPassword);
   logger.info({ userId: id, adminId: req.userId, emailSent }, "Admin reset user password");
 
-  res.json({
-    message: "Temporary password generated.",
-    tempPassword,
-    expiresAt: tempPasswordExpiry.toISOString(),
-    emailSent,
-  });
+  // Never expose the plaintext secret to another user's administrator session.
+  if (id === req.userId) {
+    res.json({
+      message: "Temporary password generated.",
+      tempPassword,
+      expiresAt: tempPasswordExpiry.toISOString(),
+      emailSent,
+    });
+  } else {
+    res.json({
+      message: "Temporary password generated and emailed to the user.",
+      expiresAt: tempPasswordExpiry.toISOString(),
+      emailSent,
+    });
+  }
 });
 
 export default router;

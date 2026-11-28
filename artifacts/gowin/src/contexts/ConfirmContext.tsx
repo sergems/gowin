@@ -10,6 +10,7 @@ import {
   AlertDialogAction,
 } from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
+import { useSiteSettings } from "@/contexts/SiteSettingsContext";
 
 interface ConfirmOptions {
   title?: string;
@@ -30,6 +31,7 @@ type ConfirmFn = (message: string, options?: ConfirmOptions) => Promise<boolean>
 const ConfirmCtx = React.createContext<ConfirmFn | null>(null);
 
 export function ConfirmProvider({ children }: { children: React.ReactNode }) {
+  const { t } = useSiteSettings();
   const [state, setState] = React.useState<ConfirmState | null>(null);
 
   const confirm: ConfirmFn = React.useCallback(
@@ -74,7 +76,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
               onClick={() => handleClose(false)}
               className="border-border bg-transparent hover:bg-accent text-foreground"
             >
-              {state?.options.cancelLabel ?? "Cancel"}
+              {state?.options.cancelLabel ?? t("common.cancel")}
             </AlertDialogCancel>
             <AlertDialogAction
               onClick={() => handleClose(true)}
@@ -85,7 +87,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
                   : "bg-primary hover:bg-primary/90 text-primary-foreground"
               )}
             >
-              {state?.options.confirmLabel ?? "Confirm"}
+              {state?.options.confirmLabel ?? t("common.confirm")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

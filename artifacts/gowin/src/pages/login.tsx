@@ -58,7 +58,7 @@ export default function Login() {
       <Card className="w-full max-w-md border-border bg-card">
         <CardHeader className="space-y-1 text-center">
           <div className="flex justify-center">
-            <img src={gowinLogo} alt="GoWin" className="h-10 w-auto" />
+            <img src={gowinLogo} alt="GoWin" width={160} height={40} className="h-10 w-auto" />
           </div>
           <CardDescription>{t("auth.login_desc")}</CardDescription>
         </CardHeader>

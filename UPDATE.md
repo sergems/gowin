@@ -67,6 +67,9 @@ Migration files live in `migrations/` in the repo root:
 |---|---|
 | `migrations/v3.sql` | Adds all lottery/scraper tables (run once on initial lottery deploy) |
 | `migrations/v4.sql` | Renames 9 constraints to match Drizzle naming (2 unique + 7 foreign keys) |
+| `migrations/v5-performance.sql` | Adds missing indexes on fixtures/markets/odds (big sports-page speedup) |
+| `migrations/v6-kelpay.sql` | Replaces PawaPay with Kelpay: renames deposit/withdrawal columns and settings keys |
+| `migrations/v7-kelpay-indexes.sql` | Adds indexes on Kelpay transaction/lookup columns |
 
 ### How to know which migrations are needed
 

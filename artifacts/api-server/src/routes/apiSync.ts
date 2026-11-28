@@ -564,7 +564,7 @@ async function syncSportFixtures(
     const response = await fetch(url, { signal: AbortSignal.timeout(20000) });
     apiData = await response.json();
   } catch (err: any) {
-    return { imported: 0, updated: 0, total: 0, errors: [`Failed to reach ${config.name} API: ${err.message}`] };
+    return { imported: 0, updated: 0, total: 0, errors: [`Failed to reach ${config.name} API`] };
   }
 
   if (apiData?.success !== 1 || !Array.isArray(apiData?.result)) {
@@ -691,7 +691,7 @@ async function syncSportFixtures(
         imported++;
       }
     } catch (err: any) {
-      errors.push(`[${config.name}] Event ${event.event_key}: ${err.message}`);
+      errors.push(`[${config.name}] Event ${event.event_key}: sync failed`);
     }
   }
 
@@ -763,7 +763,7 @@ router.get("/admin/settings", requireAdmin, async (_req, res): Promise<void> => 
   const syncStatus = await getSetting("sync_status");
   const syncSummary = await getSetting("sync_summary");
   res.json({
-    apiKey: apiKey ?? "",
+    hasApiKey: !!apiKey,
     lastSync: lastSync ?? "never",
     syncStatus: syncStatus ?? "idle",
     syncSummary: syncSummary ?? "",
@@ -850,7 +850,7 @@ router.post("/admin/refresh-odds", requireAdmin, async (_req, res): Promise<void
     const result = await refreshAllUpcomingOdds();
     res.json({ ok: true, ...result });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: "Failed to refresh odds" });
   }
 });
 
@@ -927,7 +927,7 @@ export async function runFullFixtureSync(sportFilter?: string): Promise<{
         totalEvents += result.total;
         allErrors.push(...result.errors);
       } catch (err: any) {
-        allErrors.push(`Priority football batch day ${startDay}: ${err.message}`);
+        allErrors.push(`Priority football batch day ${startDay}: sync failed`);
       }
     }
   }
@@ -952,7 +952,7 @@ router.post("/admin/sync-fixtures", requireAdmin, async (req: AuthRequest, res):
     const result = await runFullFixtureSync(sport);
     res.json(result);
   } catch (err: any) {
-    res.status(502).json({ error: err.message });
+    res.status(502).json({ error: "Fixture sync failed — check the API key and provider status" });
   }
 });
 

@@ -27,7 +27,7 @@ Free tier 429s if all 3 games fire simultaneously. Fixed with `await sleep(3_000
 Ticket buying allows 0 main numbers (bonus-only ticket) when a bonusNumber is provided. The validation in lottery.ts was updated from `length < 1` to allow 0 picks when bonus is present.
 
 ## Lottery tables
-Tables were missing from the imported database.sql dump. Created via direct psql — see schema in `lib/db/src/schema/lottery.ts`. Seed runs on every startup (no-op if games exist).
+Tables were missing from the imported scripts/schema.sql dump. Created via direct psql — see schema in `lib/db/src/schema/lottery.ts`. Seed runs on every startup (no-op if games exist).
 
 ## Secret
 `APIVERVE_KEY` env secret — set in Replit secrets.
