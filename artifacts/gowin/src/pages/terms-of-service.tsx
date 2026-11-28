@@ -1,6 +1,7 @@
 import { Link } from "wouter";
 import { ArrowLeft, FileText } from "lucide-react";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
+import { Seo } from "@/components/Seo";
 
 const YEAR = new Date().getFullYear();
 
@@ -10,6 +11,7 @@ export default function TermsOfService() {
 
   return (
     <div className="min-h-screen bg-background text-foreground">
+      <Seo title="Conditions d'utilisation | GoWin RDC" description="Consultez les conditions d'utilisation de GoWin RDC: compte, paris, paiements, bonus, retraits et règles de la plateforme." canonical="https://gowinrdc.com/terms" />
       <div className="border-b border-border bg-card/60 sticky top-0 z-10 backdrop-blur-sm">
         <div className="max-w-3xl mx-auto px-6 py-4 flex items-center gap-4">
           <Link href="/" className="text-muted-foreground hover:text-foreground transition-colors">
@@ -146,8 +148,8 @@ export default function TermsOfService() {
         <Section title={fr ? "6. Bonus et promotions" : "6. Bonuses & Promotions"}>
           <p className="text-muted-foreground leading-relaxed">
             {fr
-              ? "Tout bonus ou promotion offert par GoWin est soumis à ses propres conditions spécifiques, communiquées au moment de l'offre. GoWin se réserve le droit de modifier ou retirer toute promotion à tout moment. L'abus de bonus — notamment la création de comptes multiples et les paris assortis — peut entraîner la suspension du compte et la perte des fonds bonus."
-              : "Any bonuses or promotions offered by GoWin are subject to their own specific terms and conditions, which will be communicated at the time of the offer. GoWin reserves the right to modify or withdraw any promotion at any time. Abuse of bonuses — including but not limited to multi-accounting and matched betting — may result in account suspension and forfeiture of bonus funds."}
+              ? "Tout bonus ou promotion offert par GoWin est soumis à ses propres conditions spécifiques, communiquées au moment de l'offre. Les bonus peuvent inclure des conditions de mise (rollover/wagering) avant tout retrait ; vérifiez toujours les exigences, le délai, les marchés éligibles et le montant maximum convertible. GoWin se réserve le droit de modifier ou retirer toute promotion à tout moment. L'abus de bonus — notamment la création de comptes multiples et les paris assortis — peut entraîner la suspension du compte et la perte des fonds bonus."
+              : "Any bonuses or promotions offered by GoWin are subject to their own specific terms and conditions, which will be communicated at the time of the offer. Bonuses may include wagering/rollover requirements before withdrawal; always check the requirement, deadline, eligible markets, and maximum convertible amount. GoWin reserves the right to modify or withdraw any promotion at any time. Abuse of bonuses — including but not limited to multi-accounting and matched betting — may result in account suspension and forfeiture of bonus funds."}
           </p>
         </Section>
 

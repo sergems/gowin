@@ -111,6 +111,12 @@ router.post("/auth/register", async (req, res): Promise<void> => {
   }
   const { username, firstName, lastName, email, password } = parsed.data;
   const referralCodeInput = typeof req.body.referralCode === "string" ? req.body.referralCode.trim().toUpperCase() : null;
+  const termsAccepted = req.body?.termsAccepted === true;
+  const ageConfirmed = req.body?.ageConfirmed === true;
+  if (!termsAccepted || !ageConfirmed) {
+    res.status(400).json({ error: "You must accept the Terms and confirm you are 18+ to register." });
+    return;
+  }
 
   // Normalise phone: store in canonical E.164 (+243XXXXXXXXX).
   // phoneNumber is required — reject if it cannot be parsed as a valid DRC number.
@@ -174,6 +180,8 @@ router.post("/auth/register", async (req, res): Promise<void> => {
       referralCode: myReferralCode,
       phoneNumber,
       ...(referredBy ? { referredBy } : {}),
+      termsAcceptedAt: new Date(),
+      ageVerified: true,
     })
     .returning();
 

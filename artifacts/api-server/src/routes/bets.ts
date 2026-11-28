@@ -11,6 +11,7 @@ import {
   VoidBetParams,
 } from "@workspace/api-zod";
 import { getWinBonusConfig, calculateWinBonus } from "../lib/winBonus";
+import { checkBetLimits } from "../lib/responsibleGambling";
 
 const router = Router();
 
@@ -117,6 +118,9 @@ router.post("/bets", requireAuth, async (req: AuthRequest, res): Promise<void> =
     res.status(403).json({ error: "You must set your phone number in your profile before placing bets." });
     return;
   }
+
+  const rgBlock = await checkBetLimits(req.userId!, stake);
+  if (rgBlock) { res.status(403).json({ error: rgBlock }); return; }
 
   const [wallet] = await db.select().from(walletsTable).where(eq(walletsTable.userId, req.userId!)).limit(1);
   if (!wallet || parseFloat(wallet.balance) < stake) {

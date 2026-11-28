@@ -1,10 +1,14 @@
 User-agent: *
 Allow: /
-Disallow: /admin/
 Disallow: /admin
+Disallow: /agent
+Disallow: /branch-admin
+Disallow: /manager
+Disallow: /cashier
+Disallow: /payout
 Disallow: /api/
-Disallow: /branch/
-Disallow: /agent/
-Disallow: /payout/
+Disallow: /wallet
+Disallow: /profile
+Disallow: /change-password
 
 Sitemap: https://gowinrdc.com/sitemap.xml

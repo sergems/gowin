@@ -53,9 +53,12 @@ switch ($Action) {
             Invoke-WslPsql "$psqlPrefix -d gowindb -f '/mnt/$drive$rest/migrations/v5-performance.sql'"
             Invoke-WslPsql "$psqlPrefix -d gowindb -f '/mnt/$drive$rest/migrations/v6-kelpay.sql'"
             Invoke-WslPsql "$psqlPrefix -d gowindb -f '/mnt/$drive$rest/migrations/v7-kelpay-indexes.sql'"
+            Invoke-WslPsql "$psqlPrefix -d gowindb -f '/mnt/$drive$rest/migrations/v8-deposit-failed-transaction.sql'"
+            Invoke-WslPsql "$psqlPrefix -d gowindb -f '/mnt/$drive$rest/migrations/v9-audit-logs.sql'"
+            Invoke-WslPsql "$psqlPrefix -d gowindb -f '/mnt/$drive$rest/migrations/v10-responsible-gambling.sql'"
         } else {
             Write-Host 'No dump found — applying clean schema and migrations (empty database)...' -ForegroundColor Yellow
-            foreach ($f in @('scripts/schema.sql', 'migrations/v4.sql', 'migrations/v5-performance.sql', 'migrations/v6-kelpay.sql', 'migrations/v7-kelpay-indexes.sql')) {
+            foreach ($f in @('scripts/schema.sql', 'migrations/v4.sql', 'migrations/v5-performance.sql', 'migrations/v6-kelpay.sql', 'migrations/v7-kelpay-indexes.sql', 'migrations/v8-deposit-failed-transaction.sql', 'migrations/v9-audit-logs.sql', 'migrations/v10-responsible-gambling.sql')) {
                 Invoke-WslPsql "$psqlPrefix -d gowindb -f '/mnt/$drive$rest/$f'"
             }
         }

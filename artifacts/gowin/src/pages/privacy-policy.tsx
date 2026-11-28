@@ -1,6 +1,7 @@
 ﻿import { Link } from "wouter";
 import { ArrowLeft, Shield } from "lucide-react";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
+import { Seo } from "@/components/Seo";
 
 const YEAR = new Date().getFullYear();
 
@@ -10,6 +11,7 @@ export default function PrivacyPolicy() {
 
   return (
     <div className="min-h-screen bg-background text-foreground">
+      <Seo title="Politique de confidentialité | GoWin RDC" description="Découvrez comment GoWin RDC collecte, utilise et protège vos données personnelles et vos transactions." canonical="https://gowinrdc.com/privacy" />
       <div className="border-b border-border bg-card/60 sticky top-0 z-10 backdrop-blur-sm">
         <div className="max-w-3xl mx-auto px-6 py-4 flex items-center gap-4">
           <Link href="/" className="text-muted-foreground hover:text-foreground transition-colors">

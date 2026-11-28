@@ -9,6 +9,7 @@ import { useBetSlip } from "@/contexts/BetSlipContext";
 import { sortOdds, isHotFavorite, shortSelectionLabel } from "@/lib/sortOdds";
 import { resolveCountryFlagUrl } from "@/lib/countryFlags";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
+import { Seo } from "@/components/Seo";
 import { resolveLeagueLogoUrl } from "@/lib/leagueLogoOverrides";
 
 /** Normalise tennis circuit category names into readable labels */
@@ -573,6 +574,7 @@ export default function SportsPage() {
 
   return (
     <div className="space-y-6">
+      <Seo title="Paris sportifs | GoWin RDC" description="Pariez sur le football et autres sports avec GoWin RDC. Cotes pré-match, marchés populaires et coupons de paris." canonical="https://gowinrdc.com/sports" />
       {/* Page header */}
       <div className="flex flex-col gap-2">
         {(selectedLeagueName || selectedSportId) && (

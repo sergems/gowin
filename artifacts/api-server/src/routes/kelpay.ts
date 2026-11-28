@@ -12,6 +12,7 @@ import {
 import { processReferralReward } from "../lib/referral";
 import { notifyPayoutCompleted, notifyPayoutFailed, notifyDepositCompleted } from "../lib/notifications";
 import { requireAuth, type AuthRequest } from "../middlewares/auth";
+import { rateLimit } from "../middlewares/rateLimit";
 import {
   getKelpayConfig,
   initiateDeposit,
@@ -24,6 +25,9 @@ import {
 } from "../lib/kelpay";
 import { getUsdToCdfRate, getCacheInfo } from "../lib/exchangeRate";
 import { logger } from "../lib/logger";
+import { normalizeDRCPhone } from "../lib/phone";
+import { auditLog } from "../lib/audit";
+import { checkDepositLimits } from "../lib/responsibleGambling";
 
 const router = Router();
 
@@ -62,7 +66,7 @@ router.get("/kelpay/config", async (_req, res): Promise<void> => {
 });
 
 // ── POST /kelpay/deposits — initiate a deposit ────────────────────────────
-router.post("/kelpay/deposits", requireAuth, async (req: AuthRequest, res): Promise<void> => {
+router.post("/kelpay/deposits", requireAuth, rateLimit({ windowMs: 5 * 60 * 1000, max: 5, message: "Too many deposit attempts. Please wait a few minutes." }), async (req: AuthRequest, res): Promise<void> => {
   if (["agent", "branch_admin", "payout", "manager", "payment_clerk"].includes(req.userRole!)) {
     res.status(403).json({ error: "Staff accounts cannot deposit funds" });
     return;
@@ -103,12 +107,19 @@ router.post("/kelpay/deposits", requireAuth, async (req: AuthRequest, res): Prom
       operator = u.mobileOperator ?? null;
     }
   } else {
-    if (typeof rawPhone !== "string" || rawPhone.trim().length < 9) {
+    if (typeof rawPhone !== "string" || !rawPhone.trim()) {
       res.status(400).json({ error: "Valid phone number required" });
       return;
     }
     phoneNumber = rawPhone.trim();
   }
+
+  const normalizedPhone = normalizeDRCPhone(phoneNumber);
+  if (!normalizedPhone) {
+    res.status(400).json({ error: "Invalid DRC mobile number. Use a valid Congolese number (+243…) on a supported mobile-money network." });
+    return;
+  }
+  phoneNumber = normalizedPhone;
 
   const config = await getKelpayConfig();
   if (!config || !config.enabled || !config.depositsEnabled) {
@@ -140,6 +151,38 @@ router.post("/kelpay/deposits", requireAuth, async (req: AuthRequest, res): Prom
       .values({ userId: req.userId!, balance: "0.00", currency })
       .returning();
     wallet = newWallet;
+  }
+
+  const rgBlock = await checkDepositLimits(req.userId!, parsedAmount, currency);
+  if (rgBlock) { res.status(403).json({ error: rgBlock }); return; }
+
+  // Idempotency: reuse a recent identical pending deposit to prevent double-submit.
+  const [recent] = await db
+    .select()
+    .from(kelpayDepositsTable)
+    .where(
+      and(
+        eq(kelpayDepositsTable.userId, req.userId!),
+        eq(kelpayDepositsTable.amount, parsedAmount.toFixed(2)),
+        eq(kelpayDepositsTable.currency, currency),
+        eq(kelpayDepositsTable.phoneNumber, phoneNumber),
+        eq(kelpayDepositsTable.walletCredited, false),
+        sql`${kelpayDepositsTable.status} IN ('PENDING', 'ACCEPTED')`,
+        sql`${kelpayDepositsTable.createdAt} > now() - interval '3 minutes'`,
+      ),
+    )
+    .limit(1);
+  if (recent) {
+    res.status(200).json({
+      depositId: recent.depositId,
+      status: recent.kelpayStatus ?? recent.status,
+      amount: parseFloat(recent.amount),
+      currency: recent.currency,
+      phoneNumber: recent.phoneNumber,
+      operator: recent.operator,
+      reused: true,
+    });
+    return;
   }
 
   const depositId = crypto.randomUUID();
@@ -182,11 +225,14 @@ router.post("/kelpay/deposits", requireAuth, async (req: AuthRequest, res): Prom
       .where(eq(kelpayDepositsTable.id, deposit.id));
 
     if (!result.ok) {
+      await recordDepositFailed(deposit.id);
+      void auditLog({ req, action: "deposit.failed", entityType: "kelpay_deposit", entityId: deposit.id, details: { depositId, amount: parsedAmount, currency, phoneNumber, reason: result.data?.description } });
       const errMsg = result.data?.description ?? "Kelpay rejected the request";
       res.status(400).json({ error: errMsg, details: result.data });
       return;
     }
 
+    void auditLog({ req, action: "deposit.initiated", entityType: "kelpay_deposit", entityId: deposit.id, details: { depositId, amount: parsedAmount, currency, phoneNumber } });
     res.status(201).json({
       depositId,
       status: kelpayStatusValue,
@@ -200,6 +246,7 @@ router.post("/kelpay/deposits", requireAuth, async (req: AuthRequest, res): Prom
       .update(kelpayDepositsTable)
       .set({ status: "FAILED", updatedAt: new Date() })
       .where(eq(kelpayDepositsTable.id, deposit.id));
+    await recordDepositFailed(deposit.id);
     res.status(502).json({ error: "Payment provider unavailable. Please try again." });
   }
 });
@@ -257,6 +304,7 @@ router.get("/kelpay/deposits/:depositId", requireAuth, async (req: AuthRequest, 
             .where(eq(kelpayDepositsTable.id, deposit.id));
 
           if (status === "COMPLETED") await creditDeposit(deposit.id);
+          if (status === "FAILED") await recordDepositFailed(deposit.id);
         } catch (err: any) {
           logger.error({ err }, "Kelpay deposit status check failed");
         }
@@ -325,6 +373,39 @@ async function creditDeposit(depositRowId: number): Promise<void> {
   processReferralReward(row.userId, parseFloat(row.amount)).catch((err) =>
     logger.error({ err }, "processReferralReward failed"),
   );
+  void auditLog({ actorId: row.userId, actorRole: "user", action: "deposit.completed", entityType: "kelpay_deposit", entityId: row.id, details: { depositId: row.depositId, amount: row.amount, currency: row.currency } });
+}
+
+/** Record a failed deposit in transaction history exactly once. */
+async function recordDepositFailed(depositRowId: number): Promise<void> {
+  const [deposit] = await db
+    .select()
+    .from(kelpayDepositsTable)
+    .where(eq(kelpayDepositsTable.id, depositRowId))
+    .limit(1);
+  if (!deposit || deposit.walletCredited) return;
+  if (deposit.status !== "FAILED") return;
+
+  const marker = ` [deposit:${deposit.depositId}]`;
+  const [existing] = await db
+    .select({ id: transactionsTable.id })
+    .from(transactionsTable)
+    .where(
+      and(
+        eq(transactionsTable.walletId, deposit.walletId),
+        sql`${transactionsTable.description} LIKE ${"%" + marker}`,
+      ),
+    )
+    .limit(1);
+  if (existing) return;
+
+  await db.insert(transactionsTable).values({
+    walletId: deposit.walletId,
+    amount: deposit.amount,
+    type: "deposit_failed",
+    description: `Failed mobile money deposit (${deposit.currency}) — ${deposit.phoneNumber}${marker}`,
+  });
+  void auditLog({ actorId: deposit.userId, actorRole: "user", action: "deposit.failed", entityType: "kelpay_deposit", entityId: deposit.id, details: { depositId: deposit.depositId, amount: deposit.amount, currency: deposit.currency, status: deposit.kelpayStatus } });
 }
 
 // ── POST /kelpay/callback — gateway pushes the transaction result here ─────
@@ -375,6 +456,7 @@ router.post("/kelpay/callback", async (req, res): Promise<void> => {
           .where(eq(kelpayDepositsTable.id, deposit.id));
 
         if (status === "COMPLETED") await creditDeposit(deposit.id);
+        if (status === "FAILED") await recordDepositFailed(deposit.id);
       } else {
         const [withdrawal] = await db
           .select()

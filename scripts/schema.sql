@@ -73,7 +73,8 @@ CREATE TYPE public.transaction_type AS ENUM (
     'voucher_redeem',
     'bonus_credit',
     'bonus_debit',
-    'cash_out'
+    'cash_out',
+    'deposit_failed'
 );
 
 
@@ -1056,7 +1057,21 @@ CREATE TABLE public.users (
     branch_id integer,
     commission_rate numeric(5,2) DEFAULT 0.00,
     referral_code text,
-    referred_by integer
+    referred_by integer,
+    deposit_limit_daily numeric(15,2),
+    deposit_limit_weekly numeric(15,2),
+    deposit_limit_monthly numeric(15,2),
+    loss_limit_daily numeric(15,2),
+    loss_limit_weekly numeric(15,2),
+    loss_limit_monthly numeric(15,2),
+    stake_limit_daily numeric(15,2),
+    stake_limit_weekly numeric(15,2),
+    stake_limit_monthly numeric(15,2),
+    self_excluded_until timestamp with time zone,
+    cool_off_until timestamp with time zone,
+    terms_accepted_at timestamp with time zone,
+    age_verified boolean DEFAULT false NOT NULL,
+    rg_updated_at timestamp with time zone
 );
 
 
@@ -1186,6 +1201,43 @@ CREATE SEQUENCE public.webhook_logs_id_seq
 --
 
 ALTER SEQUENCE public.webhook_logs_id_seq OWNED BY public.webhook_logs.id;
+
+
+--
+-- Name: audit_logs; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.audit_logs (
+    id integer NOT NULL,
+    actor_id integer,
+    actor_role text,
+    action text NOT NULL,
+    entity_type text NOT NULL,
+    entity_id text,
+    details jsonb,
+    ip text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: audit_logs_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.audit_logs_id_seq
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: audit_logs_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.audit_logs_id_seq OWNED BY public.audit_logs.id;
 
 
 --
@@ -1432,6 +1484,13 @@ ALTER TABLE ONLY public.wallets ALTER COLUMN id SET DEFAULT nextval('public.wall
 --
 
 ALTER TABLE ONLY public.webhook_logs ALTER COLUMN id SET DEFAULT nextval('public.webhook_logs_id_seq'::regclass);
+
+
+--
+-- Name: audit_logs id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.audit_logs ALTER COLUMN id SET DEFAULT nextval('public.audit_logs_id_seq'::regclass);
 
 
 --
@@ -1799,6 +1858,14 @@ ALTER TABLE ONLY public.wallets
 
 ALTER TABLE ONLY public.webhook_logs
     ADD CONSTRAINT webhook_logs_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: audit_logs audit_logs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.audit_logs
+    ADD CONSTRAINT audit_logs_pkey PRIMARY KEY (id);
 
 
 --

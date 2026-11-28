@@ -4,6 +4,7 @@ import { useListFixtures } from "@workspace/api-client-react";
 import { Shield, Radio } from "lucide-react";
 import { fmtUTCTime } from "@/lib/formatUTC";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
+import { Seo } from "@/components/Seo";
 import { resolveLeagueLogoUrl } from "@/lib/leagueLogoOverrides";
 
 function Logo({ src, alt, size = 28 }: { src: string | null | undefined; alt: string; size?: number }) {
@@ -143,6 +144,7 @@ export default function LivePage() {
 
   return (
     <div className="space-y-6">
+      <Seo title="Paris en direct | GoWin RDC" description="Suivez et pariez en direct sur les matchs en cours avec GoWin RDC. Cotes live, résultats et cashout." canonical="https://gowinrdc.com/live" />
       {/* Header */}
       <div className="flex items-start justify-between">
         <div>

@@ -9,6 +9,7 @@ import { AlertCircle, Lock, ShieldOff } from "lucide-react";
 import { PasswordInput } from "@/components/ui/password-input";
 import gowinLogo from "@/assets/logo.png";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
+import { Seo } from "@/components/Seo";
 
 export default function Login() {
   const [identifier, setIdentifier] = useState("");
@@ -55,6 +56,7 @@ export default function Login() {
 
   return (
     <div className="flex items-center justify-center min-h-[calc(100svh-9rem)] p-4">
+      <Seo title="Connexion | GoWin RDC" description="Connectez-vous à GoWin RDC pour parier sur le sport, suivre vos mises et gérer votre portefeuille Mobile Money." canonical="https://gowinrdc.com/login" />
       <Card className="w-full max-w-md border-border bg-card">
         <CardHeader className="space-y-1 text-center">
           <div className="flex justify-center">

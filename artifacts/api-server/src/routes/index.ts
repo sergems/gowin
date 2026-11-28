@@ -30,6 +30,8 @@ import upMarketsRouter from "./upMarkets";
 import cashOutRouter from "./cashOut";
 import lotteryRouter from "./lottery";
 import lotteryScrapersRouter from "./lotteryScrapers";
+import auditRouter from "./audit";
+import responsibleGamblingRouter from "./responsibleGambling";
 
 const router: IRouter = Router();
 
@@ -64,5 +66,7 @@ router.use(upMarketsRouter);
 router.use(cashOutRouter);
 router.use(lotteryRouter);
 router.use(lotteryScrapersRouter);
+router.use(auditRouter);
+router.use(responsibleGamblingRouter);
 
 export default router;

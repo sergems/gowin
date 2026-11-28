@@ -6,7 +6,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { CheckCircle2, XCircle, Loader2, RefreshCw, Wallet } from "lucide-react";
+import { CheckCircle2, XCircle, Loader2, RefreshCw, Wallet, Copy, Check } from "lucide-react";
 import { Link } from "wouter";
 
 type DepositStatus = "PENDING" | "ACCEPTED" | "COMPLETED" | "FAILED" | "DUPLICATE_IGNORED";
@@ -31,6 +31,7 @@ export default function DepositStatusPage() {
   const [deposit, setDeposit] = useState<DepositState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [polling, setPolling] = useState(true);
+  const [copied, setCopied] = useState(false);
   // Responses can arrive out of order — ignore anything except the newest request.
   const requestSeq = useRef(0);
 
@@ -162,9 +163,17 @@ export default function DepositStatusPage() {
                   {status}
                 </span>
               </div>
-              <div className="flex justify-between">
+              <div className="flex justify-between items-center gap-2">
                 <span className="text-muted-foreground">{t("deposit.ref")}</span>
-                <span className="font-mono text-xs truncate max-w-[160px]">{depositId}</span>
+                <button
+                  type="button"
+                  className="font-mono text-xs truncate max-w-[180px] inline-flex items-center gap-1 hover:text-foreground"
+                  onClick={async () => { if (!depositId) return; await navigator.clipboard.writeText(depositId); setCopied(true); setTimeout(() => setCopied(false), 1500); }}
+                  title={depositId}
+                >
+                  <span className="truncate">{depositId}</span>
+                  {copied ? <Check className="w-3 h-3 text-primary shrink-0" /> : <Copy className="w-3 h-3 shrink-0" />}
+                </button>
               </div>
             </div>
           )}
@@ -189,6 +198,15 @@ export default function DepositStatusPage() {
                 onClick={() => navigate("/wallet?tab=mobile")}
               >
                 {t("deposit.try_again")}
+              </Button>
+            )}
+            {isFailed && (
+              <Button
+                variant="outline"
+                className="flex-1"
+                onClick={() => navigate("/wallet")}
+              >
+                {t("deposit.close")}
               </Button>
             )}
           </div>

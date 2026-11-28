@@ -15,4 +15,9 @@ export const TransactionType = {
   bet_placed: 'bet_placed',
   bet_won: 'bet_won',
   bet_refund: 'bet_refund',
+  voucher_redeem: 'voucher_redeem',
+  bonus_credit: 'bonus_credit',
+  bonus_debit: 'bonus_debit',
+  cash_out: 'cash_out',
+  deposit_failed: 'deposit_failed',
 } as const;

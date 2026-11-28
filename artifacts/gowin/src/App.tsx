@@ -1,4 +1,4 @@
-import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
+import { Switch, Route, Redirect, Router as WouterRouter, useLocation } from "wouter";
 import { Suspense, lazy, useEffect } from "react";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
@@ -35,13 +35,7 @@ const AdminVouchers = lazy(() => import("@/pages/admin/vouchers"));
 const AdminWithdrawals = lazy(() => import("@/pages/admin/withdrawals"));
 const AdminSettings = lazy(() => import("@/pages/admin/settings"));
 const AdminSlides = lazy(() => import("@/pages/admin/slides"));
-const AdminFixtureUpdate = lazy(() => import("@/pages/admin/fixture-update"));
 const AdminBranches = lazy(() => import("@/pages/admin/BranchesPage"));
-const ApiMonitorPage = lazy(() => import("@/pages/admin/ApiMonitorPage"));
-const AdminWinBonus = lazy(() => import("@/pages/admin/win-bonus"));
-const AdminUpMarkets = lazy(() => import("@/pages/admin/up-markets"));
-const AdminReferral = lazy(() => import("@/pages/admin/referral"));
-const AdminCashOut = lazy(() => import("@/pages/admin/cash-out"));
 const BranchPerformancePage = lazy(() => import("@/pages/admin/BranchPerformancePage"));
 const ReferralPage = lazy(() => import("@/pages/referral"));
 const LotteryLobby = lazy(() => import("@/pages/lottery/index"));
@@ -196,16 +190,16 @@ function Router() {
           <Route path="/admin/transactions" component={() => <ProtectedRoute component={AdminTransactions} allowedRoles={["admin", "manager"]} />} />
           <Route path="/admin/vouchers" component={() => <ProtectedRoute component={AdminVouchers} allowedRoles={["admin", "manager"]} />} />
           <Route path="/admin/withdrawals" component={() => <ProtectedRoute component={AdminWithdrawals} allowedRoles={["admin", "manager"]} />} />
-          <Route path="/admin/fixture-update" component={() => <ProtectedRoute component={AdminFixtureUpdate} allowedRoles={["admin", "manager"]} />} />
+          <Route path="/admin/fixture-update"><Redirect to="/admin/settings" /></Route>
           <Route path="/admin/branches" component={() => <ProtectedRoute component={AdminBranches} allowedRoles={["admin", "manager"]} />} />
           {/* Super Admin Only Routes */}
           <Route path="/admin/settings" component={() => <ProtectedRoute component={AdminSettings} adminOnly />} />
           <Route path="/admin/slides" component={() => <ProtectedRoute component={AdminSlides} adminOnly />} />
-          <Route path="/admin/api-monitor" component={() => <ProtectedRoute component={ApiMonitorPage} adminOnly />} />
-          <Route path="/admin/win-bonus" component={() => <ProtectedRoute component={AdminWinBonus} adminOnly />} />
-          <Route path="/admin/up-markets" component={() => <ProtectedRoute component={AdminUpMarkets} adminOnly />} />
-          <Route path="/admin/referral" component={() => <ProtectedRoute component={AdminReferral} adminOnly />} />
-          <Route path="/admin/cash-out" component={() => <ProtectedRoute component={AdminCashOut} adminOnly />} />
+          <Route path="/admin/api-monitor"><Redirect to="/admin/settings" /></Route>
+          <Route path="/admin/win-bonus"><Redirect to="/admin/settings" /></Route>
+          <Route path="/admin/up-markets"><Redirect to="/admin/settings" /></Route>
+          <Route path="/admin/referral"><Redirect to="/admin/settings" /></Route>
+          <Route path="/admin/cash-out"><Redirect to="/admin/settings" /></Route>
           <Route path="/admin/branch-performance" component={() => <ProtectedRoute component={BranchPerformancePage} allowedRoles={["admin", "manager"]} />} />
           <Route path="/referral" component={() => <ProtectedRoute component={ReferralPage} allowedRoles={["user", "admin"]} />} />
 

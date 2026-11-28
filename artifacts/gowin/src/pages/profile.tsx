@@ -501,6 +501,121 @@ export default function Profile() {
           <CheckCircle className="w-4 h-4" /> {t("profile.complete_desc")}
         </div>
       )}
+
+      <ResponsibleGamblingSection token={token} />
     </div>
+  );
+}
+
+function ResponsibleGamblingSection({ token }: { token: string | null }) {
+  const { toast } = useToast();
+  const [data, setData] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [limits, setLimits] = useState<any>({});
+  const headers = { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const res = await fetch("/api/profile/responsible-gambling", { headers });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error);
+      setData(d);
+      setLimits({
+        depositLimitDaily: d.limits.depositLimitDaily ?? "",
+        depositLimitWeekly: d.limits.depositLimitWeekly ?? "",
+        depositLimitMonthly: d.limits.depositLimitMonthly ?? "",
+        lossLimitDaily: d.limits.lossLimitDaily ?? "",
+        lossLimitWeekly: d.limits.lossLimitWeekly ?? "",
+        lossLimitMonthly: d.limits.lossLimitMonthly ?? "",
+        stakeLimitDaily: d.limits.stakeLimitDaily ?? "",
+        stakeLimitWeekly: d.limits.stakeLimitWeekly ?? "",
+        stakeLimitMonthly: d.limits.stakeLimitMonthly ?? "",
+      });
+    } catch (e: any) { toast({ title: "Failed to load responsible gambling settings", description: e.message, variant: "destructive" }); }
+    finally { setLoading(false); }
+  };
+  useEffect(() => { load(); }, []);
+
+  const saveLimits = async () => {
+    setSaving(true);
+    try {
+      const body: any = {};
+      for (const k of Object.keys(limits)) body[k] = limits[k] === "" ? null : limits[k];
+      const res = await fetch("/api/profile/responsible-gambling", { method: "PUT", headers, body: JSON.stringify(body) });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error);
+      toast({ title: "Limits saved", variant: "success" });
+      await load();
+    } catch (e: any) { toast({ title: "Could not save limits", description: e.message, variant: "destructive" }); }
+    finally { setSaving(false); }
+  };
+
+  const doAction = async (path: string, body: any, label: string) => {
+    try {
+      const res = await fetch(path, { method: "POST", headers, body: JSON.stringify(body) });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error);
+      toast({ title: label, variant: "success" }); await load();
+    } catch (e: any) { toast({ title: "Action failed", description: e.message, variant: "destructive" }); }
+  };
+
+  const l = data?.limits;
+  const u = data?.usage;
+  const now = Date.now();
+  const selfExcluded = l?.selfExcludedUntil && new Date(l.selfExcludedUntil).getTime() > now;
+  const coolingOff = l?.coolOffUntil && new Date(l.coolOffUntil).getTime() > now;
+
+  return (
+    <Card className="border-border">
+      <CardHeader><CardTitle className="text-base flex items-center gap-2"><AlertTriangle className="w-4 h-4 text-amber-500" /> Responsible Gambling</CardTitle></CardHeader>
+      <CardContent className="space-y-5">
+        {loading ? <div className="h-8 bg-accent/50 rounded animate-pulse" /> : (
+          <>
+            {(selfExcluded || coolingOff) && (
+              <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
+                {selfExcluded && <p><strong>Self-exclusion active</strong> until {new Date(l.selfExcludedUntil).toLocaleString()}. Deposits and betting are blocked.</p>}
+                {coolingOff && <p><strong>Cool-off active</strong> until {new Date(l.coolOffUntil).toLocaleString()}. Deposits and betting are blocked.</p>}
+              </div>
+            )}
+            <p className="text-xs text-muted-foreground">Limits are in USD equivalent. Tightening is immediate; loosening/removing takes 24 hours.</p>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {(["deposit","loss","stake"] as const).map((kind) => (
+                <div key={kind} className="space-y-2 rounded-lg border p-3">
+                  <p className="font-semibold capitalize">{kind} limits (USD)</p>
+                  {(["Daily","Weekly","Monthly"] as const).map((period) => {
+                    const key = `${kind}Limit${period}`; const usageKey = kind === "deposit" ? "deposits" : kind === "loss" ? "losses" : "stakes";
+                    const used = u?.[usageKey]?.[period.toLowerCase()] ?? 0;
+                    return (
+                      <div key={key} className="space-y-1">
+                        <Label className="text-xs text-muted-foreground">{period} (used {Number(used).toFixed(2)})</Label>
+                        <Input type="number" min="0" value={limits[key] ?? ""} onChange={(e) => setLimits((p: any) => ({ ...p, [key]: e.target.value }))} placeholder="No limit" />
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+            <Button onClick={saveLimits} disabled={saving}>{saving ? "Saving..." : "Save Limits"}</Button>
+
+            <div className="border-t pt-4 space-y-3">
+              <p className="font-semibold">Cool-off</p>
+              <p className="text-xs text-muted-foreground">Temporarily block deposits and betting. Withdrawals remain available.</p>
+              <div className="flex flex-wrap gap-2">{[24,48,72,168].map((h) => <Button key={h} variant="outline" size="sm" onClick={() => doAction("/api/profile/cool-off", { hours: h }, `Cool-off set for ${h}h`)}>{h}h</Button>)}</div>
+            </div>
+            <div className="border-t pt-4 space-y-3">
+              <p className="font-semibold text-destructive">Self-exclusion</p>
+              <p className="text-xs text-muted-foreground">Blocks deposits and betting for the selected period. This cannot be undone early. Contact support if you need help.</p>
+              <div className="flex flex-wrap gap-2">{[{d:1,l:"1 day"},{d:7,l:"7 days"},{d:30,l:"30 days"},{d:90,l:"90 days"},{d:365,l:"1 year"}].map((o) => <Button key={o.d} variant="destructive" size="sm" onClick={() => { if (confirm(`Self-exclude for ${o.l}? You will not be able to bet or deposit until it ends.`)) doAction("/api/profile/self-exclude", { days: o.d }, `Self-excluded for ${o.l}`); }}>{o.l}</Button>)}</div>
+            </div>
+            <div className="border-t pt-4 text-xs text-muted-foreground space-y-1">
+              <p><strong>Bonus/rollover clarity:</strong> Bonus credits and promotions may have wagering/rollover requirements before withdrawal. Check the specific promotion terms before opting in. Win bonus is applied automatically per eligible bet and shown in bet details.</p>
+              <p>Need help? Contact support and review our <a href="/responsible-gambling" className="text-primary hover:underline">Responsible Gambling</a> page.</p>
+            </div>
+          </>
+        )}
+      </CardContent>
+    </Card>
   );
 }

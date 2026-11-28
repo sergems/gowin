@@ -1,6 +1,7 @@
 import { Link } from "wouter";
 import { ArrowLeft, ShieldCheck, AlertTriangle, Phone, Eye, Lock, UserX, Baby } from "lucide-react";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
+import { Seo } from "@/components/Seo";
 
 const YEAR = new Date().getFullYear();
 
@@ -10,6 +11,7 @@ export default function ResponsibleGambling() {
 
   return (
     <div className="min-h-screen bg-background text-foreground">
+      <Seo title="Jeu responsable | GoWin RDC" description="Outils de jeu responsable GoWin RDC : limites de dépôt, perte et mise, pause, auto-exclusion et aide aux joueurs." canonical="https://gowinrdc.com/responsible-gambling" />
       {/* Header */}
       <div className="border-b border-border bg-card/60 sticky top-0 z-10 backdrop-blur-sm">
         <div className="max-w-3xl mx-auto px-6 py-4 flex items-center gap-4">

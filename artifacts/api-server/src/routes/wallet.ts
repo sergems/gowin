@@ -4,6 +4,7 @@ import { eq, desc, count, sql, and, ilike, or } from "drizzle-orm";
 import { requireAuth, requireAdmin, requireAdminOrManager, type AuthRequest } from "../middlewares/auth";
 import { CreditWalletBody, DebitWalletBody, GetMyTransactionsQueryParams, GetUserWalletParams } from "@workspace/api-zod";
 import { notifyWalletCredit, notifyWalletDebit } from "../lib/notifications";
+import { auditLog } from "../lib/audit";
 
 const router = Router();
 
@@ -72,6 +73,7 @@ router.post("/wallet/credit", requireAdminOrManager, async (req: AuthRequest, re
     description,
   });
   notifyWalletCredit(wallet.userId, amount.toFixed(2), wallet.currency ?? "USD", description).catch(() => {});
+  void auditLog({ req, action: "wallet.credit", entityType: "wallet", entityId: wallet.id, details: { targetUserId: userId, amount, description } });
 
   res.json({ id: wallet.id, userId: wallet.userId, balance: newBalance });
 });
@@ -104,6 +106,7 @@ router.post("/wallet/debit", requireAdminOrManager, async (req: AuthRequest, res
     description,
   });
   notifyWalletDebit(wallet.userId, amount.toFixed(2), wallet.currency ?? "USD", description).catch(() => {});
+  void auditLog({ req, action: "wallet.debit", entityType: "wallet", entityId: wallet.id, details: { targetUserId: userId, amount, description } });
 
   res.json({ id: wallet.id, userId: wallet.userId, balance: newBalance });
 });

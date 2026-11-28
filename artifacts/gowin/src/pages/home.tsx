@@ -4,6 +4,7 @@ import { useLocation } from "wouter";
 import { ChevronDown, ChevronRight, Shield, Globe, Trophy } from "lucide-react";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
 import { BannerSlider } from "@/components/BannerSlider";
+import { Seo } from "@/components/Seo";
 
 interface LeagueEntry { id: number; name: string; logo: string | null; fixtureCount: number; }
 interface CountryEntry { name: string; logo: string | null; leagues: LeagueEntry[]; }
@@ -132,6 +133,15 @@ export default function Home() {
 
   return (
     <div className="space-y-3 max-w-3xl mx-auto">
+      <Seo
+        title="GoWin RDC | Paris sportifs, live et loterie en RD Congo"
+        description="Pariez sur le football, les matchs en direct et les loteries avec GoWin RDC. Dépôts et retraits Mobile Money, cotes en temps réel, bonus et cashout."
+        canonical="https://gowinrdc.com/"
+        jsonLd={[
+          { "@context": "https://schema.org", "@type": "Organization", name: "GoWin RDC", url: "https://gowinrdc.com", logo: "https://gowinrdc.com/favicon.png" },
+          { "@context": "https://schema.org", "@type": "WebSite", name: "GoWin RDC", url: "https://gowinrdc.com", potentialAction: { "@type": "SearchAction", target: "https://gowinrdc.com/sports?search={search_term_string}", "query-input": "required name=search_term_string" } }
+        ]}
+      />
       <BannerSlider className="mb-2" />
 
       {/* UEFA Featured Competitions */}

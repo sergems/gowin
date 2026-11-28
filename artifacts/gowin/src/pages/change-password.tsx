@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { useToast } from "@/hooks/use-toast";
 import { ShieldCheck } from "lucide-react";
 import { PasswordInput } from "@/components/ui/password-input";
+import { Seo } from "@/components/Seo";
 
 export default function ChangePassword() {
   const { token, refreshUser, setAuthToken } = useAuth();
@@ -55,6 +56,7 @@ export default function ChangePassword() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-background p-4">
+      <Seo title="Changer le mot de passe | GoWin RDC" description="Mettez à jour votre mot de passe GoWin RDC." noIndex />
       <Card className="w-full max-w-md border-border bg-card">
         <CardHeader className="space-y-1 text-center">
           <div className="flex justify-center mb-2">

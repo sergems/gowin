@@ -28,6 +28,20 @@ export const usersTable = pgTable("users", {
   commissionRate: numeric("commission_rate", { precision: 5, scale: 2 }).default("0.00"),
   referralCode: text("referral_code").unique(),
   referredBy: integer("referred_by"),
+  depositLimitDaily: numeric("deposit_limit_daily", { precision: 15, scale: 2 }),
+  depositLimitWeekly: numeric("deposit_limit_weekly", { precision: 15, scale: 2 }),
+  depositLimitMonthly: numeric("deposit_limit_monthly", { precision: 15, scale: 2 }),
+  lossLimitDaily: numeric("loss_limit_daily", { precision: 15, scale: 2 }),
+  lossLimitWeekly: numeric("loss_limit_weekly", { precision: 15, scale: 2 }),
+  lossLimitMonthly: numeric("loss_limit_monthly", { precision: 15, scale: 2 }),
+  stakeLimitDaily: numeric("stake_limit_daily", { precision: 15, scale: 2 }),
+  stakeLimitWeekly: numeric("stake_limit_weekly", { precision: 15, scale: 2 }),
+  stakeLimitMonthly: numeric("stake_limit_monthly", { precision: 15, scale: 2 }),
+  selfExcludedUntil: timestamp("self_excluded_until", { withTimezone: true }),
+  coolOffUntil: timestamp("cool_off_until", { withTimezone: true }),
+  termsAcceptedAt: timestamp("terms_accepted_at", { withTimezone: true }),
+  ageVerified: boolean("age_verified").notNull().default(false),
+  rgUpdatedAt: timestamp("rg_updated_at", { withTimezone: true }),
 });
 
 export const insertUserSchema = createInsertSchema(usersTable).omit({ id: true, createdAt: true });

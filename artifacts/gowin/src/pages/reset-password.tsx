@@ -8,6 +8,7 @@ import { useToast } from "@/hooks/use-toast";
 import { ArrowLeft, CheckCircle2 } from "lucide-react";
 import { PasswordInput } from "@/components/ui/password-input";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
+import { Seo } from "@/components/Seo";
 
 function getEmailFromUrl(): string {
   const params = new URLSearchParams(window.location.search);
@@ -71,6 +72,7 @@ export default function ResetPassword() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-background p-4">
+      <Seo title="Réinitialiser le mot de passe | GoWin RDC" description="Créez un nouveau mot de passe GoWin RDC." noIndex />
       <Card className="w-full max-w-md border-border bg-card">
         <CardHeader className="space-y-1 text-center">
           <CardTitle className="text-2xl font-bold">GoWin</CardTitle>

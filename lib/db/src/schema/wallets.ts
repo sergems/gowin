@@ -13,6 +13,7 @@ export const transactionTypeEnum = pgEnum("transaction_type", [
   "bonus_credit",
   "bonus_debit",
   "cash_out",
+  "deposit_failed",
 ]);
 
 export const walletsTable = pgTable("wallets", {

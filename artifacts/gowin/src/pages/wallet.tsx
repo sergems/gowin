@@ -12,6 +12,7 @@ import {
   Smartphone, Loader2, ChevronDown, CheckCircle,
 } from "lucide-react";
 import { format } from "date-fns";
+import { isValidDRCMobileNumber, normalizeDRCPhone } from "@/lib/phone";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
@@ -198,7 +199,7 @@ export default function Wallet() {
   // Mobile Money deposit state
   const [depositAmount, setDepositAmount] = useState("");
   const [depositCurrency, setDepositCurrency] = useState("USD");
-  const [depositAccountType, setDepositAccountType] = useState<"primary" | "secondary">("primary");
+  const [depositPhone, setDepositPhone] = useState("");
 
   const transactions = transactionsData?.transactions || [];
 
@@ -213,6 +214,14 @@ export default function Wallet() {
     },
     staleTime: 30_000,
   });
+
+  // Prepopulate deposit number from profile (local 9 digits; +243 shown separately).
+  useEffect(() => {
+    if (depositPhone) return;
+    const raw = profile?.phoneNumber;
+    const normalized = normalizeDRCPhone(raw);
+    if (normalized) setDepositPhone(normalized.slice(3));
+  }, [profile?.phoneNumber, depositPhone]);
 
   const { data: withdrawals = [], isLoading: isWithdrawalsLoading } = useQuery<Withdrawal[]>({
     queryKey: ["/api/wallet/withdrawals"],
@@ -257,13 +266,14 @@ export default function Wallet() {
 
   const depositMutation = useMutation({
     mutationFn: async () => {
+      const normalized = normalizeDRCPhone(`+243${depositPhone}`);
       const res = await fetch("/api/kelpay/deposits", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({
           amount: parseFloat(depositAmount),
           currency: depositCurrency,
-          accountType: depositAccountType,
+          phoneNumber: normalized ?? `+243${depositPhone.replace(/\D/g, "")}`,
         }),
       });
       const data = await res.json();
@@ -322,18 +332,15 @@ export default function Wallet() {
     }
   };
 
-  // Which account is selected for deposit/withdraw
-  const selectedDepositAccount = depositAccountType === "secondary"
-    ? { phone: profile?.secondaryPhoneNumber, operator: profile?.secondaryMobileOperator }
-    : { phone: profile?.phoneNumber, operator: profile?.mobileOperator };
-
+  // Which account is selected for withdrawal
   const selectedWithdrawAccount = withdrawAccountType === "secondary"
     ? { phone: profile?.secondaryPhoneNumber, operator: profile?.secondaryMobileOperator }
     : { phone: profile?.phoneNumber, operator: profile?.mobileOperator };
 
-  // Kelpay detects the operator from the phone number, so only a number is required.
-  const depositAccountReady = !!selectedDepositAccount.phone;
-  const withdrawAccountReady = !!selectedWithdrawAccount.phone;
+  // Kelpay needs a valid DRC mobile-money number; it detects the operator from it.
+  const depositPhoneNormalized = normalizeDRCPhone(`+243${depositPhone}`);
+  const depositAccountReady = !!depositPhoneNormalized;
+  const withdrawAccountReady = isValidDRCMobileNumber(selectedWithdrawAccount.phone);
 
   const depositAmountNum = parseFloat(depositAmount);
   const depositError = !depositAmount
@@ -543,18 +550,36 @@ export default function Wallet() {
                       {depositError && <p className="text-xs text-destructive" role="alert">{depositError}</p>}
                     </div>
 
-                    {/* Account selector for deposit */}
-                    <AccountSelector
-                      profile={profile ?? { phoneNumber: null, mobileOperator: null, secondaryPhoneNumber: null, secondaryMobileOperator: null }}
-                      selected={depositAccountType}
-                      onChange={(v) => setDepositAccountType(v)}
-                    />
+                    <div className="space-y-2">
+                      <Label className="text-xs text-muted-foreground uppercase tracking-wider">{t("wallet.mm_phone")}</Label>
+                      <div className="flex">
+                        <span className="inline-flex items-center px-3 rounded-l-md border border-r-0 border-input bg-accent/40 text-sm font-mono text-muted-foreground">+243</span>
+                        <Input
+                          type="tel"
+                          inputMode="numeric"
+                          placeholder="812345678"
+                          value={depositPhone}
+                          onChange={(e) => {
+                            let v = e.target.value.replace(/\D/g, "");
+                            if (v.startsWith("0")) v = v.slice(1);
+                            if (v.length > 9) v = v.slice(0, 9);
+                            setDepositPhone(v);
+                          }}
+                          className="rounded-l-none font-mono"
+                          maxLength={10}
+                        />
+                      </div>
+                      <p className="text-xs text-muted-foreground">{t("wallet.mm_phone_hint")}</p>
+                    </div>
 
                     <Button
                       data-premium-btn
                       className="w-full text-base"
                       disabled={!!depositError || !depositAmount || !depositAccountReady || depositMutation.isPending}
-                      onClick={() => depositMutation.mutate()}
+                      onClick={() => {
+                        const n = depositPhoneNormalized ? `+${depositPhoneNormalized}` : `+243${depositPhone}`;
+                        if (window.confirm(`${t("wallet.mm_deposit_btn")}: ${depositAmount} ${depositCurrency} to ${n}?`)) depositMutation.mutate();
+                      }}
                     >
                       {depositMutation.isPending ? (
                         <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> {t("wallet.mm_initiating")}</>
@@ -566,9 +591,11 @@ export default function Wallet() {
                     {depositAccountReady && (
                       <p className="text-xs text-muted-foreground text-center">
                         {t("wallet.push_sent_to")}{" "}
-                        <strong className="text-foreground font-mono break-all">{selectedDepositAccount.phone}</strong>{" "}
-                        {t("wallet.via")} <strong className="text-foreground">{operatorLabel(selectedDepositAccount.operator ?? null)}</strong>
+                        <strong className="text-foreground font-mono break-all">+{depositPhoneNormalized}</strong>
                       </p>
+                    )}
+                    {!!depositPhone && !depositAccountReady && (
+                      <p className="text-xs text-destructive text-center">{t("wallet.invalid_drc_number")}</p>
                     )}
                   </>
                 )}
@@ -694,6 +721,9 @@ export default function Wallet() {
                     {t("wallet.via")} <strong className="text-foreground">{operatorLabel(selectedWithdrawAccount.operator ?? null)}</strong>
                   </p>
                 )}
+                {!!selectedWithdrawAccount.phone && !withdrawAccountReady && (
+                  <p className="text-xs text-destructive">{t("wallet.invalid_drc_number")}</p>
+                )}
                 <p className="text-xs text-muted-foreground">{t("wallet.withdrawal_desc")}</p>
               </div>
             )}
@@ -771,22 +801,23 @@ export default function Wallet() {
           ) : (
             <div className="space-y-1.5">
               {transactions.map((tx) => {
-                const isCredit = ["credit", "bet_won", "bet_refund", "voucher_redeem"].includes(tx.type);
+                const isFailed = tx.type === "deposit_failed";
+                const isCredit = !isFailed && ["credit", "bet_won", "bet_refund", "voucher_redeem"].includes(tx.type);
                 return (
                   <div key={tx.id} data-premium-row className="flex items-center justify-between p-2.5 border border-border bg-card hover:bg-accent/20">
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <div className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${isCredit ? "bg-primary/20 text-primary" : "bg-destructive/20 text-destructive"}`}>
-                        {isCredit ? <ArrowDownRight className="w-3.5 h-3.5" /> : <ArrowUpRight className="w-3.5 h-3.5" />}
+                      <div className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${isFailed ? "bg-destructive/15 text-destructive" : isCredit ? "bg-primary/20 text-primary" : "bg-destructive/20 text-destructive"}`}>
+                        {isFailed ? <XCircle className="w-3.5 h-3.5" /> : isCredit ? <ArrowDownRight className="w-3.5 h-3.5" /> : <ArrowUpRight className="w-3.5 h-3.5" />}
                       </div>
                       <div className="min-w-0">
-                        <p className="text-xs font-medium truncate">{tx.description}</p>
+                        <p className="text-xs font-medium truncate">{tx.description.replace(/\s*\[deposit:[^\]]+\]$/, "")}</p>
                         <p className="text-[10px] text-muted-foreground">
-                          {format(new Date(tx.createdAt), "PP p")} · <span className="uppercase opacity-70">{tx.type.replace(/_/g, " ")}</span>
+                          {format(new Date(tx.createdAt), "PP p")} · <span className={`uppercase opacity-70 ${isFailed ? "text-destructive" : ""}`}>{isFailed ? t("status.failed") : tx.type.replace(/_/g, " ")}</span>
                         </p>
                       </div>
                     </div>
-                    <div className={`text-sm font-bold shrink-0 ml-2 ${isCredit ? "text-primary" : "text-destructive"}`}>
-                      {isCredit ? "+" : "−"}{formatCurrency(Math.abs(Number(tx.amount)))}
+                    <div className={`text-sm font-bold shrink-0 ml-2 ${isFailed ? "text-destructive/80" : isCredit ? "text-primary" : "text-destructive"}`}>
+                      {isFailed ? "" : isCredit ? "+" : "−"}{formatCurrency(Math.abs(Number(tx.amount)))}
                     </div>
                   </div>
                 );

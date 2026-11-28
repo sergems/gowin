@@ -3,6 +3,7 @@ import { useListFixtures } from "@workspace/api-client-react";
 import type { ListFixturesParams } from "@workspace/api-client-react";
 import { fmtUTCTime, utcDateLabel } from "@/lib/formatUTC";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
+import { Seo } from "@/components/Seo";
 import { CalendarDays, CheckCircle2, Shield, Globe, Radio, ChevronDown, Trophy } from "lucide-react";
 import { resolveLeagueLogoUrl } from "@/lib/leagueLogoOverrides";
 import { resolveCountryFlagUrl } from "@/lib/countryFlags";
@@ -521,6 +522,7 @@ export default function ResultsPage() {
 
   return (
     <div className="space-y-6">
+      <Seo title="Résultats sportifs | GoWin RDC" description="Consultez les résultats des matchs terminés et en direct sur GoWin RDC." canonical="https://gowinrdc.com/results" />
       <div>
         <h1 className="text-2xl font-black tracking-tight flex items-center gap-2">
           <CheckCircle2 className="w-6 h-6 text-primary" />

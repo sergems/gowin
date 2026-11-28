@@ -2,9 +2,13 @@ import { Router } from "express";
 import { db, usersTable, walletsTable, withdrawalsTable, branchesTable, transactionsTable } from "@workspace/db";
 import { and, count, desc, eq, lt, sql } from "drizzle-orm";
 import { requireAuth, requireAdmin, requireAdminOrManager, requirePaymentClerk, type AuthRequest } from "../middlewares/auth";
+import { rateLimit } from "../middlewares/rateLimit";
 import { getKelpayConfig, initiatePayout, checkTransaction, kelpayStatus, callbackUrl } from "../lib/kelpay";
+import { getUsdToCdfRate } from "../lib/exchangeRate";
+import { normalizeDRCPhone } from "../lib/phone";
 import { notifyPayoutCompleted, notifyPayoutFailed, notifyWithdrawalApproved, notifyWithdrawalRejected } from "../lib/notifications";
 import { logger } from "../lib/logger";
+import { auditLog } from "../lib/audit";
 import crypto from "crypto";
 
 const router = Router();
@@ -52,7 +56,9 @@ async function restoreWallet(
       });
     }
   });
-  return result.row ?? null;
+  const row = result.row ?? null;
+  if (row) void auditLog({ actorId: row.userId, actorRole: "user", action: "withdrawal.payout_failed", entityType: "withdrawal", entityId: row.id, details: { amount: row.amount, currency: row.currency } });
+  return row;
 }
 
 /** Claim a payout for processing from the approved state exactly once. */
@@ -81,7 +87,7 @@ function resolvePaymentAccount(user: any, accountType?: string): { phoneNumber: 
 }
 
 // ── User: request a withdrawal ──────────────────────────────────────────────
-router.post("/wallet/withdrawal-request", requireAuth, async (req: AuthRequest, res): Promise<void> => {
+router.post("/wallet/withdrawal-request", requireAuth, rateLimit({ windowMs: 10 * 60 * 1000, max: 3, message: "Too many withdrawal requests. Please wait before trying again." }), async (req: AuthRequest, res): Promise<void> => {
   if (["agent", "branch_admin", "payout", "payment_clerk"].includes(req.userRole!)) {
     res.status(403).json({ error: "Staff accounts cannot request withdrawals" });
     return;
@@ -92,6 +98,36 @@ router.post("/wallet/withdrawal-request", requireAuth, async (req: AuthRequest, 
 
   if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
     res.status(400).json({ error: "Invalid withdrawal amount" });
+    return;
+  }
+
+  const config = await getKelpayConfig();
+  if (!config || !config.enabled || !config.withdrawalsEnabled) {
+    res.status(503).json({ error: "Mobile money withdrawals are not currently available" });
+    return;
+  }
+  const rate = await getUsdToCdfRate();
+  const minForCurrency = walletCurrency === "CDF" ? config.minWithdrawal * rate : config.minWithdrawal;
+  const maxForCurrency = walletCurrency === "CDF" ? config.maxWithdrawal * rate : config.maxWithdrawal;
+  if (parsedAmount < minForCurrency || parsedAmount > maxForCurrency) {
+    const fmt = (n: number) => walletCurrency === "CDF" ? `${Math.round(n).toLocaleString()} CDF` : `${n} USD`;
+    res.status(400).json({ error: `Amount must be between ${fmt(minForCurrency)} and ${fmt(maxForCurrency)}` });
+    return;
+  }
+
+  const [activeWithdrawal] = await db
+    .select({ id: withdrawalsTable.id })
+    .from(withdrawalsTable)
+    .where(
+      and(
+        eq(withdrawalsTable.userId, req.userId!),
+        eq(withdrawalsTable.currency, walletCurrency),
+        sql`${withdrawalsTable.status} IN ('pending', 'approved', 'clerk_review', 'processing')`,
+      ),
+    )
+    .limit(1);
+  if (activeWithdrawal) {
+    res.status(409).json({ error: "You already have an active withdrawal in this currency. Wait for it to complete before requesting another." });
     return;
   }
 
@@ -109,6 +145,12 @@ router.post("/wallet/withdrawal-request", requireAuth, async (req: AuthRequest, 
     } else {
       res.status(403).json({ error: "No primary payment account set. Please set your phone number and mobile operator in your profile." });
     }
+    return;
+  }
+
+  const normalizedPhone = normalizeDRCPhone(account.phoneNumber);
+  if (!normalizedPhone) {
+    res.status(400).json({ error: "Invalid DRC mobile number. Add a valid Congolese number (+243…) on a supported mobile-money network in your profile." });
     return;
   }
 
@@ -136,10 +178,10 @@ router.post("/wallet/withdrawal-request", requireAuth, async (req: AuthRequest, 
     .values({
       userId: req.userId!,
       amount: parsedAmount.toFixed(2),
-      bankDetails: account.phoneNumber,
+      bankDetails: normalizedPhone,
       status: "pending",
       currency: walletCurrency,
-      phoneNumber: account.phoneNumber,
+      phoneNumber: normalizedPhone,
       operator: account.operator,
     })
     .returning();
@@ -151,6 +193,7 @@ router.post("/wallet/withdrawal-request", requireAuth, async (req: AuthRequest, 
     description: `Withdrawal request #${withdrawal.id}`,
   });
 
+  void auditLog({ req, action: "withdrawal.requested", entityType: "withdrawal", entityId: withdrawal.id, details: { amount: parsedAmount, currency: walletCurrency, phoneNumber: normalizedPhone } });
   res.status(201).json({ ...withdrawal, amount: parseFloat(withdrawal.amount) });
 });
 
@@ -283,6 +326,7 @@ router.patch("/admin/withdrawals/:id", requireAdminOrManager, async (req: AuthRe
     }
   }
 
+  void auditLog({ req, action: `withdrawal.${status}`, entityType: "withdrawal", entityId: id, details: { from: withdrawal.status, to: status, amount: withdrawal.amount, currency: withdrawal.currency } });
   // Notify user of approval / rejection
   if (status === "approved") {
     notifyWithdrawalApproved(
@@ -315,8 +359,8 @@ router.post("/admin/withdrawals/:id/kelpay-payout", requireAdmin, async (req: Au
     return;
   }
 
-  const phoneNumber = withdrawal.phoneNumber ?? withdrawal.bankDetails;
-  if (!phoneNumber) { res.status(400).json({ error: "No phone number on this withdrawal" }); return; }
+  const phoneNumber = normalizeDRCPhone(withdrawal.phoneNumber ?? withdrawal.bankDetails);
+  if (!phoneNumber) { res.status(400).json({ error: "Invalid DRC mobile number on this withdrawal" }); return; }
 
   const config = await getKelpayConfig();
   if (!config || !config.withdrawalsEnabled) {
@@ -429,6 +473,7 @@ async function pollPayoutStatus(req: AuthRequest, res: any): Promise<void> {
         .where(and(eq(withdrawalsTable.id, id), eq(withdrawalsTable.status, "processing")))
         .returning();
       if (completed) {
+        void auditLog({ actorId: completed.userId, actorRole: "user", action: "withdrawal.payout_completed", entityType: "withdrawal", entityId: completed.id, details: { amount: completed.amount, currency: completed.currency } });
         notifyPayoutCompleted(completed.userId, completed.amount, completed.currency ?? "USD", completed.id).catch(() => {});
       }
       res.json({ status: completed?.status ?? withdrawal.status, kelpayStatus: apiStatus, details: result.data });
@@ -512,10 +557,10 @@ router.post("/clerk/withdrawals/:id/authorize", requirePaymentClerk, async (req:
     return;
   }
 
-  const phoneNumber = withdrawal.phoneNumber ?? withdrawal.bankDetails;
+  const phoneNumber = normalizeDRCPhone(withdrawal.phoneNumber ?? withdrawal.bankDetails);
 
-  if (!phoneNumber || !phoneNumber.trim()) {
-    res.status(400).json({ error: "No phone number set on this withdrawal. The user must set their payment account in their profile." });
+  if (!phoneNumber) {
+    res.status(400).json({ error: "Invalid DRC mobile number on this withdrawal. The user must set a valid payment account in their profile." });
     return;
   }
 

@@ -34,7 +34,9 @@ export const RegisterBody = zod.object({
   "email": zod.string().email(),
   "phoneNumber": zod.string().describe('DRC mobile number in any common format (0812345678, +243812345678, 243812345678)'),
   "password": zod.string().min(registerBodyPasswordMin),
-  "referralCode": zod.string().optional()
+  "referralCode": zod.string().optional(),
+  "termsAccepted": zod.boolean().optional(),
+  "ageConfirmed": zod.boolean().optional()
 })
 
 

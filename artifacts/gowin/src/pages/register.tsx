@@ -6,10 +6,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 import { Gift } from "lucide-react";
 import { PasswordInput } from "@/components/ui/password-input";
 import gowinLogo from "@/assets/logo.png";
+import { Seo } from "@/components/Seo";
 
 export default function Register() {
   const [username, setUsername] = useState("");
@@ -19,6 +21,8 @@ export default function Register() {
   const [phoneNumber, setPhoneNumber] = useState("");
   const [password, setPassword] = useState("");
   const [referralCode, setReferralCode] = useState("");
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [ageConfirmed, setAgeConfirmed] = useState(false);
   const { register, isLoading } = useAuth();
   const [, setLocation] = useLocation();
   const { toast } = useToast();
@@ -32,6 +36,10 @@ export default function Register() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!termsAccepted || !ageConfirmed) {
+      toast({ title: "Confirmation required", description: "Please accept the Terms and confirm you are 18+.", variant: "destructive" });
+      return;
+    }
     try {
       await register({
         username,
@@ -41,7 +49,9 @@ export default function Register() {
         phoneNumber,
         password,
         referralCode: referralCode.trim() || undefined,
-      });
+        termsAccepted,
+        ageConfirmed,
+      } as any);
       setLocation("/");
     } catch (err: any) {
       toast({
@@ -56,6 +66,7 @@ export default function Register() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-background p-4">
+      <Seo title="Créer un compte | GoWin RDC" description="Inscrivez-vous sur GoWin RDC pour parier sur le football, le live et les loteries. Dépôts Mobile Money sécurisés en RDC." canonical="https://gowinrdc.com/register" />
       <Card className="w-full max-w-md border-border bg-card">
         <CardHeader className="space-y-1 text-center">
           <div className="flex justify-center">
@@ -171,7 +182,20 @@ export default function Register() {
               )}
             </div>
 
-            <Button type="submit" className="w-full bg-primary hover:bg-primary/90 text-primary-foreground" disabled={isLoading}>
+            <div className="space-y-3 rounded-md border border-border/60 p-3 bg-muted/20">
+              <label className="flex items-start gap-2 text-xs leading-5">
+                <Checkbox checked={ageConfirmed} onCheckedChange={(v) => setAgeConfirmed(v === true)} className="mt-0.5" />
+                <span>I confirm I am 18+ and legally allowed to bet in my jurisdiction.</span>
+              </label>
+              <label className="flex items-start gap-2 text-xs leading-5">
+                <Checkbox checked={termsAccepted} onCheckedChange={(v) => setTermsAccepted(v === true)} className="mt-0.5" />
+                <span>
+                  I accept the <Link href="/terms" className="text-primary hover:underline">Terms of Service</Link> and <Link href="/responsible-gambling" className="text-primary hover:underline">Responsible Gambling</Link> policy.
+                </span>
+              </label>
+            </div>
+
+            <Button type="submit" className="w-full bg-primary hover:bg-primary/90 text-primary-foreground" disabled={isLoading || !termsAccepted || !ageConfirmed}>
               {isLoading ? "Creating account..." : "Sign Up"}
             </Button>
             <div className="text-center text-sm">

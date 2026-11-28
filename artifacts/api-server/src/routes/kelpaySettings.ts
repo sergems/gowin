@@ -1,6 +1,9 @@
-import { Router } from "express";
+﻿import { Router } from "express";
 import crypto from "crypto";
+import { and, desc, eq, lt, sql } from "drizzle-orm";
+import { db, kelpayDepositsTable, withdrawalsTable, webhookLogsTable } from "@workspace/db";
 import { requireAdmin } from "../middlewares/auth";
+import { normalizeDRCPhone } from "../lib/phone";
 import { getMetaSetting, setMetaSetting } from "../lib/metaDb";
 import {
   getKelpayConfig,
@@ -14,7 +17,7 @@ import {
 
 const router = Router();
 
-// ── GET /admin/kelpay/settings ──────────────────────────────────────────────
+// â”€â”€ GET /admin/kelpay/settings â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 router.get("/admin/kelpay/settings", requireAdmin, async (_req, res): Promise<void> => {
   const [
     merchantCode,
@@ -58,7 +61,7 @@ router.get("/admin/kelpay/settings", requireAdmin, async (_req, res): Promise<vo
   });
 });
 
-// ── PUT /admin/kelpay/settings ──────────────────────────────────────────────
+// â”€â”€ PUT /admin/kelpay/settings â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 router.put("/admin/kelpay/settings", requireAdmin, async (req, res): Promise<void> => {
   const {
     merchantCode,
@@ -100,7 +103,7 @@ router.put("/admin/kelpay/settings", requireAdmin, async (req, res): Promise<voi
   res.json({ ok: true });
 });
 
-// ── POST /admin/kelpay/test — fire a real test deposit ─────────────────────
+// â”€â”€ POST /admin/kelpay/test â€” fire a real test deposit â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 router.post("/admin/kelpay/test", requireAdmin, async (req, res): Promise<void> => {
   const { phone, amount, currency } = req.body;
   if (!phone) {
@@ -110,9 +113,15 @@ router.post("/admin/kelpay/test", requireAdmin, async (req, res): Promise<void> 
 
   const config = await getKelpayConfig();
   if (!config) {
-    res.status(503).json({ error: "Kelpay is not configured — add a merchant code and API token first" });
+    res.status(503).json({ error: "Kelpay is not configured â€” add a merchant code and API token first" });
     return;
   }
+  const normalizedPhone = normalizeDRCPhone(phone);
+  if (!normalizedPhone) {
+    res.status(400).json({ error: "Invalid DRC mobile number" });
+    return;
+  }
+
 
   const reference = `GWTEST${crypto.randomUUID().slice(0, 12)}`;
   const testAmount = parseFloat(amount ?? "1");
@@ -120,7 +129,7 @@ router.post("/admin/kelpay/test", requireAdmin, async (req, res): Promise<void> 
   try {
     const result = await initiateDeposit(config, {
       reference,
-      phoneNumber: phone,
+      phoneNumber: normalizedPhone,
       amount: testAmount,
       currency: testCurrency,
       description: "GoWin Test Payment",
@@ -141,11 +150,16 @@ router.post("/admin/kelpay/test", requireAdmin, async (req, res): Promise<void> 
   }
 });
 
-// ── POST /admin/kelpay/test-payout ─────────────────────────────────────────
+// â”€â”€ POST /admin/kelpay/test-payout â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 router.post("/admin/kelpay/test-payout", requireAdmin, async (req, res): Promise<void> => {
   const { phone, amount, currency } = req.body;
   if (!phone) {
     res.status(400).json({ error: "phone is required" });
+    return;
+  }
+  const normalizedPhone = normalizeDRCPhone(phone);
+  if (!normalizedPhone) {
+    res.status(400).json({ error: "Invalid DRC mobile number" });
     return;
   }
 
@@ -161,7 +175,7 @@ router.post("/admin/kelpay/test-payout", requireAdmin, async (req, res): Promise
   try {
     const result = await initiatePayout(config, {
       reference,
-      phoneNumber: phone,
+      phoneNumber: normalizedPhone,
       amount: testAmount,
       currency: testCurrency,
       description: "GoWin Test Payout",
@@ -182,7 +196,7 @@ router.post("/admin/kelpay/test-payout", requireAdmin, async (req, res): Promise
   }
 });
 
-// ── GET /admin/kelpay/check/:transactionId ────────────────────────────────
+// â”€â”€ GET /admin/kelpay/check/:transactionId â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 router.get("/admin/kelpay/check/:transactionId", requireAdmin, async (req, res): Promise<void> => {
   const config = await getKelpayConfig();
   if (!config) {
@@ -197,7 +211,7 @@ router.get("/admin/kelpay/check/:transactionId", requireAdmin, async (req, res):
   }
 });
 
-// ── GET /admin/kelpay/balance ──────────────────────────────────────────────
+// â”€â”€ GET /admin/kelpay/balance â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 router.get("/admin/kelpay/balance", requireAdmin, async (req, res): Promise<void> => {
   const config = await getKelpayConfig();
   if (!config) {
@@ -213,4 +227,53 @@ router.get("/admin/kelpay/balance", requireAdmin, async (req, res): Promise<void
   }
 });
 
+// ── GET /admin/kelpay/reconciliation — stuck payments & recent webhook logs ─
+router.get("/admin/kelpay/reconciliation", requireAdmin, async (_req, res): Promise<void> => {
+  const stuckDeposits = await db
+    .select()
+    .from(kelpayDepositsTable)
+    .where(
+      and(
+        eq(kelpayDepositsTable.walletCredited, false),
+        sql`${kelpayDepositsTable.status} IN ('PENDING', 'ACCEPTED')`,
+        lt(kelpayDepositsTable.createdAt, sql`now() - interval '10 minutes'`),
+      ),
+    )
+    .orderBy(desc(kelpayDepositsTable.createdAt))
+    .limit(100);
+
+  const stuckWithdrawals = await db
+    .select()
+    .from(withdrawalsTable)
+    .where(
+      and(
+        sql`${withdrawalsTable.status} IN ('pending', 'approved', 'clerk_review', 'processing')`,
+        lt(withdrawalsTable.createdAt, sql`now() - interval '10 minutes'`),
+      ),
+    )
+    .orderBy(desc(withdrawalsTable.createdAt))
+    .limit(100);
+
+  const recentWebhooks = await db
+    .select()
+    .from(webhookLogsTable)
+    .orderBy(desc(webhookLogsTable.createdAt))
+    .limit(50);
+
+  const failedDeposits = await db
+    .select()
+    .from(kelpayDepositsTable)
+    .where(eq(kelpayDepositsTable.status, "FAILED"))
+    .orderBy(desc(kelpayDepositsTable.createdAt))
+    .limit(50);
+
+  res.json({
+    stuckDeposits: stuckDeposits.map((d) => ({ ...d, amount: parseFloat(d.amount) })),
+    stuckWithdrawals: stuckWithdrawals.map((w) => ({ ...w, amount: parseFloat(w.amount) })),
+    recentWebhooks,
+    failedDeposits: failedDeposits.map((d) => ({ ...d, amount: parseFloat(d.amount) })),
+  });
+});
+
 export default router;
+

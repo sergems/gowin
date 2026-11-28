@@ -363,13 +363,7 @@ export function Shell({ children }: { children: ReactNode }) {
     { href: "/admin/transactions",       icon: ArrowLeftRight,    label: t("nav.transactions"),         match: (l: string) => l === "/admin/transactions" },
     { href: "/admin/vouchers",           icon: Ticket,            label: t("nav.vouchers"),             match: (l: string) => l === "/admin/vouchers" },
     { href: "/admin/withdrawals",        icon: Banknote,          label: t("nav.withdrawals"),          match: (l: string) => l === "/admin/withdrawals" },
-    { href: "/admin/fixture-update",     icon: Clock,             label: t("nav.fixture_update"),       match: (l: string) => l === "/admin/fixture-update" },
-    { href: "/admin/api-monitor",        icon: BarChart3,         label: t("nav.api_monitor"),          match: (l: string) => l === "/admin/api-monitor" },
-    { href: "/admin/up-markets",         icon: TrendingUp,        label: t("shell.up_markets"),         match: (l: string) => l === "/admin/up-markets" },
-    { href: "/admin/cash-out",           icon: Wallet,            label: t("shell.cash_out"),           match: (l: string) => l === "/admin/cash-out" },
-    { href: "/admin/referral",           icon: Share2,            label: t("shell.referral_program"),   match: (l: string) => l === "/admin/referral" },
     { href: "/admin/slides",             icon: Images,            label: t("nav.slides"),               match: (l: string) => l === "/admin/slides" },
-    { href: "/admin/win-bonus",          icon: Sparkles,          label: t("shell.win_bonus"),          match: (l: string) => l === "/admin/win-bonus" },
     { href: "/admin/lottery",            icon: Trophy,            label: t("nav.lottery"),               match: (l: string) => l.startsWith("/admin/lottery") },
     { href: "/admin/settings",           icon: SlidersHorizontal, label: t("nav.settings"),             match: (l: string) => l === "/admin/settings" },
   ] : [];
@@ -383,7 +377,6 @@ export function Shell({ children }: { children: ReactNode }) {
     { href: "/admin/transactions",    icon: ArrowLeftRight,  label: t("nav.transactions"),   match: (l: string) => l === "/admin/transactions" },
     { href: "/admin/vouchers",        icon: Ticket,          label: t("nav.vouchers"),       match: (l: string) => l === "/admin/vouchers" },
     { href: "/admin/withdrawals",     icon: Banknote,        label: t("nav.withdrawals"),    match: (l: string) => l === "/admin/withdrawals" },
-    { href: "/admin/fixture-update",  icon: Clock,           label: t("nav.fixture_update"), match: (l: string) => l === "/admin/fixture-update" },
   ] : [];
 
   // ── Sidebar nav content (shared desktop + mobile) ────────────────────────

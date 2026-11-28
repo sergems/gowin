@@ -252,6 +252,11 @@
   border-color: hsl(var(--primary) / 0.3);
 }
 
+/* Compact admin settings: the wrapper renders the card name, so the original
+   header inside an expanded card would be a duplicate. */
+.settings-compact-body > [data-slot="card-header"] { display: none; }
+.settings-compact-body > [data-slot="card-content"] { padding-top: 1rem; }
+
 @media (prefers-reduced-motion: reduce) {
   [data-premium-tab], [data-premium-chip], [data-premium-account],
   [data-premium-btn], [data-premium-row] { transition: none; }

@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { BannerSlider } from "@/components/BannerSlider";
 import { formatDistanceToNow } from "date-fns";
 import { countryFlagUrl } from "@/lib/countryFlags";
+import { Seo } from "@/components/Seo";
 
 
 interface LotteryGame {
@@ -441,6 +442,7 @@ export default function LotteryLobby() {
 
   return (
     <div className="max-w-3xl mx-auto px-4 py-6 space-y-4">
+      <Seo title="Loterie en ligne | GoWin RDC" description="Jouez aux loteries internationales sur GoWin RDC. Tirages, jackpots, tickets et résultats en un seul endroit." canonical="https://gowinrdc.com/lottery" />
       <BannerSlider className="mb-1" />
       {!isLoading && games && games.length > 0 && <PopularSection games={games} />}
       {isLoading ? (
