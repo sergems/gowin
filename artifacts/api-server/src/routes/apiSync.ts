@@ -677,7 +677,7 @@ async function syncSportFixtures(
           .update(fixturesTable)
           .set(updateFields)
           .where(
-            mergedStatus === "finished"
+            mergedStatus === "finished" || reusedFinishedEvent
               ? eq(fixturesTable.id, existing.id)
               : and(eq(fixturesTable.id, existing.id), ne(fixturesTable.status, "finished")),
           );

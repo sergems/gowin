@@ -218,7 +218,7 @@ export async function syncFixtureResults(): Promise<{ updated: number; errors: n
           .update(fixturesTable)
           .set(updateSet)
           .where(
-            finalStatus === "finished"
+            finalStatus === "finished" || reusedFinishedEvent
               ? eq(fixturesTable.id, existing.id)
               : and(eq(fixturesTable.id, existing.id), ne(fixturesTable.status, "finished")),
           );
