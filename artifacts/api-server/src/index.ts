@@ -6,6 +6,7 @@ import { refreshAllUpcomingOdds } from "./lib/oddsRefresh";
 import { syncFixtureResults } from "./lib/fixtureSync";
 import { autoSettleFinishedFixtures } from "./lib/autoSettle";
 import { autoExpireFixtures } from "./lib/fixtureExpiry";
+import { cleanupOldApiData } from "./lib/cleanupOldApiData";
 import { switchDatabase, db, fixturesTable } from "@workspace/db";
 import { getMetaSetting, setMetaSetting, CUSTOM_DB_KEY } from "./lib/metaDb";
 import { setJwtSecret } from "./middlewares/auth";
@@ -152,6 +153,20 @@ async function runAutoSettle() {
 
 runAutoSettle();
 setInterval(runAutoSettle, 5 * 60 * 1000);
+
+// ── Old API data cleanup (every 24h, 2 min delay on first run) ───────────────
+async function runOldApiDataCleanup() {
+  try {
+    const result = await cleanupOldApiData();
+    if (result.deletedFixtures > 0) logger.info(result, "Old API data cleanup finished");
+  } catch (err) {
+    logger.error({ err }, "Old API data cleanup failed");
+  }
+}
+setTimeout(() => {
+  runOldApiDataCleanup();
+  setInterval(runOldApiDataCleanup, 24 * 60 * 60 * 1000);
+}, 2 * 60 * 1000);
 
 // ── Odds refresh (every 15 min, 60 s delay on first run) ─────────────────────
 async function runOddsRefresh() {

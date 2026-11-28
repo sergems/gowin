@@ -152,12 +152,20 @@ export async function syncFixtureResults(): Promise<{ updated: number; errors: n
         // 1. Never let API "upcoming" demote a game we've already marked "live" UNLESS
         //    the stored kick-off is clearly in the future — that would mean the game was
         //    incorrectly marked live (e.g. from a stale backup) and the API is correcting it.
-        // 2. Never let API "live" or "upcoming" demote a game already marked "finished".
+        // 2. Never let API "live" or "upcoming" demote a game already marked "finished",
+        //    except when the provider clearly reused the same external event key for a
+        //    new upcoming fixture far in the future.
+        const reusedFinishedEvent =
+          existing.status === "finished" &&
+          rawStatus === "upcoming" &&
+          apiStartTime.getTime() > now.getTime() + 24 * 60 * 60 * 1000 &&
+          existing.startTime.getTime() < now.getTime() - 7 * 24 * 60 * 60 * 1000;
+
         let finalStatus = apiStatus;
         if (existing.status === "live" && apiStatus === "upcoming" && t < tenMinFromNow) {
           finalStatus = "live";
         }
-        if (existing.status === "finished" && (apiStatus === "upcoming" || apiStatus === "live")) {
+        if (existing.status === "finished" && (apiStatus === "upcoming" || apiStatus === "live") && !reusedFinishedEvent) {
           finalStatus = "finished";
         }
 
@@ -169,6 +177,11 @@ export async function syncFixtureResults(): Promise<{ updated: number; errors: n
         if (finalStatus === "live" && t > now) {
           updateSet.startTime = apiStartTime;
         }
+        if (reusedFinishedEvent) {
+          updateSet.startTime = apiStartTime;
+          updateSet.scoreHome = null;
+          updateSet.scoreAway = null;
+        }
 
         // ── Score update guard ───────────────────────────────────────────────
         // The batch API endpoint (event_ft_result) can lag behind the live-sync
@@ -178,22 +191,24 @@ export async function syncFixtureResults(): Promise<{ updated: number; errors: n
         //
         // Exception: if the DB score is null (never set by live sync), always
         // accept the API score (even 0-0) so the field gets populated.
-        const dbTotal = (existing.scoreHome ?? -1) + (existing.scoreAway ?? -1);
-        const apiTotal = (score.home ?? -1) + (score.away ?? -1);
-        const dbHasScore = existing.scoreHome !== null && existing.scoreAway !== null;
-        const apiHasScore = score.home !== null && score.away !== null;
+        if (!reusedFinishedEvent) {
+          const dbTotal = (existing.scoreHome ?? -1) + (existing.scoreAway ?? -1);
+          const apiTotal = (score.home ?? -1) + (score.away ?? -1);
+          const dbHasScore = existing.scoreHome !== null && existing.scoreAway !== null;
+          const apiHasScore = score.home !== null && score.away !== null;
 
-        if (apiHasScore && (!dbHasScore || apiTotal >= dbTotal)) {
-          // API has a meaningful score and it is not a regression — accept it.
-          updateSet.scoreHome = score.home;
-          updateSet.scoreAway = score.away;
-        } else if (!apiHasScore && !dbHasScore) {
-          // Neither side has a score — write null explicitly to keep things tidy.
-          updateSet.scoreHome = null;
-          updateSet.scoreAway = null;
+          if (apiHasScore && (!dbHasScore || apiTotal >= dbTotal)) {
+            // API has a meaningful score and it is not a regression — accept it.
+            updateSet.scoreHome = score.home;
+            updateSet.scoreAway = score.away;
+          } else if (!apiHasScore && !dbHasScore) {
+            // Neither side has a score — write null explicitly to keep things tidy.
+            updateSet.scoreHome = null;
+            updateSet.scoreAway = null;
+          }
+          // If apiHasScore but apiTotal < dbTotal: API is lagging (e.g. returns
+          // "0-0" while DB already has "3-2"). Keep DB score — do not touch it.
         }
-        // If apiHasScore but apiTotal < dbTotal: API is lagging (e.g. returns
-        // "0-0" while DB already has "3-2"). Keep DB score — do not touch it.
 
         // Race-safe write: if another worker (e.g. fixtureExpiry) has already moved this
         // fixture to "finished" between our SELECT and this UPDATE, do not regress it back

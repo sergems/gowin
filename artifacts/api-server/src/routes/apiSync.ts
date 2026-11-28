@@ -4,6 +4,7 @@ import { and, eq, ne, sql } from "drizzle-orm";
 import { requireAdmin, setJwtSecret, type AuthRequest } from "../middlewares/auth";
 import { refreshAllUpcomingOdds } from "../lib/oddsRefresh";
 import { sendTestEmail } from "../lib/email";
+import { logger } from "../lib/logger";
 
 const router = Router();
 
@@ -633,40 +634,43 @@ async function syncSportFixtures(
         let mergedStatus = rawStatus;
 
         // 1. Reject "live" when DB start_time is clearly in the future.
-        //    This handles rescheduled games: API marks them live today but the DB
-        //    still holds the old future date, which would create "future_but_live"
-        //    records that flood the Live tab with upcoming fixtures.
         if (rawStatus === "live" && existing.startTime > tenMinFromNow) {
           mergedStatus = "upcoming";
         }
 
         // 2. Never demote live → upcoming unless the game is past its match window.
-        //    Crucially, only protect "live" status if the game's start_time is in the past
-        //    (or within the 10-min kickoff buffer).  If start_time is clearly in the future,
-        //    the game was incorrectly marked live and we MUST allow the demotion to "upcoming".
-        //    Without this guard, `existing.startTime >= matchCutoff` is trivially true for any
-        //    future date, causing future-dated games to stay locked as "live" forever.
         if (existing.status === "live" && mergedStatus === "upcoming") {
           const withinMatchWindow = existing.startTime >= matchCutoff && existing.startTime <= tenMinFromNow;
           mergedStatus = withinMatchWindow ? "live" : "upcoming";
         }
 
-        // 3. Never promote finished → live/upcoming: once settled it stays settled.
-        if (existing.status === "finished" && (mergedStatus === "live" || mergedStatus === "upcoming")) {
+        // 3. Finished is normally terminal. Allow a guarded reopen only when the provider
+        // clearly reused the same external event key for a new upcoming fixture far in the
+        // future (prevents stale/reused IDs from being stuck as finished forever).
+        const reusedFinishedEvent =
+          existing.status === "finished" &&
+          rawStatus === "upcoming" &&
+          startTime.getTime() > now.getTime() + 24 * 60 * 60 * 1000 &&
+          existing.startTime.getTime() < now.getTime() - 7 * 24 * 60 * 60 * 1000;
+
+        if (existing.status === "finished" && (mergedStatus === "live" || mergedStatus === "upcoming") && !reusedFinishedEvent) {
           mergedStatus = "finished";
         }
 
-        const updateFields: Record<string, unknown> = { status: mergedStatus, scoreHome: score.home, scoreAway: score.away };
+        const updateFields: Record<string, unknown> = {
+          status: mergedStatus,
+          scoreHome: reusedFinishedEvent ? null : score.home,
+          scoreAway: reusedFinishedEvent ? null : score.away,
+        };
         // Only update startTime when both API and merged status agree the game hasn't started.
         if (rawStatus === "upcoming" && mergedStatus === "upcoming") {
           updateFields.startTime = startTime;
         }
-        // If transitioning to live but DB startTime is still in the future, the game was
-        // rescheduled to an earlier date. Sync startTime so subsequent time-based checks
-        // (fixtureExpiry, fixtureSync) work correctly.
+        // If transitioning to live but DB startTime is still in the future, sync startTime.
         if (mergedStatus === "live" && existing.startTime > now) {
           updateFields.startTime = startTime;
         }
+
         // Race-safe: don't regress a "finished" record back to live/upcoming if expiry
         // or another worker moved it between our SELECT and this UPDATE.
         await db
@@ -677,6 +681,19 @@ async function syncSportFixtures(
               ? eq(fixturesTable.id, existing.id)
               : and(eq(fixturesTable.id, existing.id), ne(fixturesTable.status, "finished")),
           );
+
+        if (reusedFinishedEvent) {
+          // Reused event key: replace stale markets/odds so the reopened fixture is bettable.
+          await db.delete(marketsTable).where(eq(marketsTable.fixtureId, existing.id));
+          try {
+            const realOdds = await fetchRealOdds(apiKey, String(event.event_key), config.apiBase);
+            await config.insertMarkets(existing.id, realOdds, homeTeamName, awayTeamName);
+          } catch (oddsErr) {
+            logger.warn({ oddsErr, fixtureId: existing.id, fixtureExtId }, "apiSync: failed to refresh odds for reused fixture");
+          }
+          logger.info({ fixtureId: existing.id, fixtureExtId, oldStart: existing.startTime, newStart: startTime }, "apiSync: reopened reused finished fixture");
+        }
+
         updated++;
       } else {
         const [fixture] = await db.insert(fixturesTable).values({
