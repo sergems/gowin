@@ -90,6 +90,12 @@ router.get("/football/countries", async (_req, res): Promise<void> => {
           WHERE m.fixture_id = f.id LIMIT 1
         )
       WHERE l.external_id NOT IN ('3', '4', '683', '1')
+        AND NOT (
+          (LOWER(l.name) LIKE '%champions league%' AND LOWER(l.name) NOT LIKE '%caf%' AND LOWER(l.name) NOT LIKE '%afc%' AND LOWER(l.name) NOT LIKE '%ofc%' AND LOWER(l.name) NOT LIKE '%concacaf%')
+          OR (LOWER(l.name) LIKE '%europa league%' AND LOWER(l.name) NOT LIKE '%conference%')
+          OR LOWER(l.name) LIKE '%conference league%'
+          OR (LOWER(l.name) LIKE '%super cup%' AND LOWER(l.name) LIKE '%uefa%')
+        )
       GROUP BY l.id, l.name, l.league_logo, l.country_name, l.country_logo, l.country_key
       HAVING COUNT(DISTINCT f.id) > 0
       ORDER BY l.country_name ASC, l.sort_order ASC, l.name ASC
@@ -103,14 +109,32 @@ router.get("/football/countries", async (_req, res): Promise<void> => {
         COUNT(DISTINCT f.id) AS fixture_count
       FROM leagues l
       INNER JOIN sports s ON s.id = l.sport_id AND LOWER(s.name) = 'football'
-      INNER JOIN fixtures f ON f.league_id = l.id AND f.status = 'upcoming'
+      LEFT JOIN fixtures f ON f.league_id = l.id AND f.status = 'upcoming'
         AND EXISTS (
           SELECT 1 FROM markets m JOIN odds o ON o.market_id = m.id
           WHERE m.fixture_id = f.id LIMIT 1
         )
       WHERE l.external_id IN ('3', '4', '683', '1')
+        OR (
+          LOWER(l.name) LIKE '%champions league%'
+          AND LOWER(l.name) NOT LIKE '%caf%'
+          AND LOWER(l.name) NOT LIKE '%afc%'
+          AND LOWER(l.name) NOT LIKE '%ofc%'
+          AND LOWER(l.name) NOT LIKE '%concacaf%'
+        )
+        OR (LOWER(l.name) LIKE '%europa league%' AND LOWER(l.name) NOT LIKE '%conference%')
+        OR LOWER(l.name) LIKE '%conference league%'
+        OR (LOWER(l.name) LIKE '%super cup%' AND LOWER(l.name) LIKE '%uefa%')
       GROUP BY l.id, l.name, l.league_logo, l.external_id
-      ORDER BY ARRAY_POSITION(ARRAY['3','4','683','1'], l.external_id)
+      ORDER BY
+        CASE
+          WHEN LOWER(l.name) LIKE '%champions league%' AND LOWER(l.name) NOT LIKE '%caf%' AND LOWER(l.name) NOT LIKE '%afc%' THEN 1
+          WHEN LOWER(l.name) LIKE '%europa league%' AND LOWER(l.name) NOT LIKE '%conference%' THEN 2
+          WHEN LOWER(l.name) LIKE '%conference league%' THEN 3
+          WHEN LOWER(l.name) LIKE '%super cup%' AND LOWER(l.name) LIKE '%uefa%' THEN 4
+          ELSE 5
+        END,
+        l.sort_order ASC, l.name ASC
     `),
   ]);
 

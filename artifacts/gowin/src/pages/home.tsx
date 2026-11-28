@@ -110,20 +110,23 @@ export default function Home() {
   }
 
   const { featured = [], international = [], countries = [] } = data ?? {};
-  const all = [...featured, ...international];
+  const allLeagues = [...featured, ...international, ...countries.flatMap((c) => c.leagues)];
 
   const uefaLeagues = UEFA_MATCHERS
     .map(({ label, test }) => {
-      const found = all.find((l) => test(l.name));
+      const found = allLeagues.find((l) => test(l.name));
       return found ? { ...found, name: label } : null;
     })
     .filter(Boolean) as LeagueEntry[];
 
   const uefaIds = new Set(uefaLeagues.map((l) => l.id));
   const otherInternational = international.filter((l) => !uefaIds.has(l.id));
+  const filteredCountries = countries
+    .map((c) => ({ ...c, leagues: c.leagues.filter((l) => !uefaIds.has(l.id)) }))
+    .filter((c) => c.leagues.length > 0);
 
   const priorityMap = new Map(COUNTRY_PRIORITY.map((n, i) => [n, i]));
-  const sortedCountries = [...countries].sort((a, b) => {
+  const sortedCountries = [...filteredCountries].sort((a, b) => {
     const ai = priorityMap.has(a.name) ? priorityMap.get(a.name)! : COUNTRY_PRIORITY.length;
     const bi = priorityMap.has(b.name) ? priorityMap.get(b.name)! : COUNTRY_PRIORITY.length;
     return ai !== bi ? ai - bi : a.name.localeCompare(b.name);
