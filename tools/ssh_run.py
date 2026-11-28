@@ -21,6 +21,8 @@ stdin, stdout, stderr = client.exec_command(command, timeout=int(os.environ.get(
 out = stdout.read().decode("utf-8", "replace")
 err = stderr.read().decode("utf-8", "replace")
 status = stdout.channel.recv_exit_status()
+sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+sys.stderr.reconfigure(encoding='utf-8', errors='replace')
 sys.stdout.write(out)
 if err:
     sys.stderr.write(err)
