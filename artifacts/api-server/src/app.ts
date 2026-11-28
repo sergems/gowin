@@ -103,6 +103,11 @@ app.use(express.urlencoded({ extended: true, limit: "2mb" }));
 
 app.use("/api", router);
 
+// Unmatched API routes must return JSON 404, never the SPA's index.html.
+app.use("/api", (_req, res) => {
+  res.status(404).json({ error: "Not found" });
+});
+
 // In production (Docker), serve the built frontend and handle SPA routing
 if (process.env.NODE_ENV === "production") {
   const frontendDist = join(process.cwd(), "artifacts/gowin/dist/public");
