@@ -17,7 +17,7 @@ if not password:
 client = paramiko.SSHClient()
 client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
 client.connect(host, username=user, password=password, timeout=30, look_for_keys=False, allow_agent=False)
-stdin, stdout, stderr = client.exec_command(command, timeout=300)
+stdin, stdout, stderr = client.exec_command(command, timeout=int(os.environ.get('SSH_TIMEOUT', '300')))
 out = stdout.read().decode("utf-8", "replace")
 err = stderr.read().decode("utf-8", "replace")
 status = stdout.channel.recv_exit_status()
