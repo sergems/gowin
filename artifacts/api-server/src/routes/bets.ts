@@ -48,7 +48,10 @@ router.post("/bets", requireAuth, async (req: AuthRequest, res): Promise<void> =
   // Validate all fixtures are still open for betting
   const fixtureIds = [...new Set(selections.map((s) => s.fixtureId))];
   const fixtures = fixtureIds.length > 0
-    ? await db.select({ id: fixturesTable.id, status: fixturesTable.status }).from(fixturesTable).where(inArray(fixturesTable.id, fixtureIds))
+    ? await db
+        .select({ id: fixturesTable.id, status: fixturesTable.status, startTime: fixturesTable.startTime })
+        .from(fixturesTable)
+        .where(inArray(fixturesTable.id, fixtureIds))
     : [];
 
   if (fixtures.length !== fixtureIds.length) {
@@ -56,10 +59,13 @@ router.post("/bets", requireAuth, async (req: AuthRequest, res): Promise<void> =
     return;
   }
 
-  // Allow betting on both upcoming (pre-match) and live fixtures
-  const closedFixtures = fixtures.filter((f) => f.status !== "upcoming" && f.status !== "live");
+  // Only allow pre-match bets on events that have not started yet.
+  const now = Date.now();
+  const closedFixtures = fixtures.filter(
+    (f) => f.status !== "upcoming" || (f.startTime && new Date(f.startTime as any).getTime() <= now),
+  );
   if (closedFixtures.length > 0) {
-    res.status(400).json({ error: "One or more events have already finished and are no longer open for betting." });
+    res.status(400).json({ error: "One or more events have already started or are no longer open for betting. Remove them and try again." });
     return;
   }
 
@@ -526,11 +532,16 @@ router.post("/bets/:id/share", requireAuth, async (req: AuthRequest, res): Promi
     }])
   );
 
-  // Build booking selections — only upcoming/live fixtures, re-lookup current odds
+  // Build booking selections — only fixtures that have not started yet, re-lookup current odds
   const bookingSelections: any[] = [];
+  const nowMs = Date.now();
   for (const sel of selections) {
     const fixture = fixtureMap[sel.fixtureId];
-    if (!fixture || fixture.status === "finished" || fixture.status === "cancelled") continue;
+    if (
+      !fixture ||
+      fixture.status !== "upcoming" ||
+      (fixture.startTime && new Date(fixture.startTime).getTime() <= nowMs)
+    ) continue;
 
     // Find the current live odds row for this fixture + market + selection
     const [currentOdds] = await db

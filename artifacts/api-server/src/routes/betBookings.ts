@@ -77,18 +77,32 @@ router.get("/bet-bookings/:code", async (req: Request, res: Response): Promise<v
     league: leagueMap[f.leagueId] || null,
   }]));
 
-  const enriched = selections.map((s: any) => ({
-    ...s,
-    fixture: fixtureMap[s.fixtureId] || null,
-    fixtureName: fixtureMap[s.fixtureId]
-      ? `${fixtureMap[s.fixtureId].homeTeam?.name || "?"} vs ${fixtureMap[s.fixtureId].awayTeam?.name || "?"}`
-      : s.fixtureName || "Unknown Fixture",
-    competitionName: fixtureMap[s.fixtureId]?.league?.name || s.competitionName,
-    startTime: fixtureMap[s.fixtureId]?.startTime || s.startTime,
-    displayTime: fixtureMap[s.fixtureId]?.startTime
-      ? new Date(new Date(fixtureMap[s.fixtureId]!.startTime).getTime() + 2 * 60 * 60 * 1000).toISOString()
-      : s.startTime,
-  }));
+  const nowMs = Date.now();
+  const enriched = selections
+    .map((s: any) => {
+      const fixture = fixtureMap[s.fixtureId] || null;
+      const startTime = fixture?.startTime || s.startTime;
+      return {
+        ...s,
+        fixture,
+        fixtureName: fixture
+          ? `${fixture.homeTeam?.name || "?"} vs ${fixture.awayTeam?.name || "?"}`
+          : s.fixtureName || "Unknown Fixture",
+        competitionName: fixture?.league?.name || s.competitionName,
+        startTime,
+        displayTime: startTime
+          ? new Date(new Date(startTime).getTime() + 2 * 60 * 60 * 1000).toISOString()
+          : s.startTime,
+        fixtureStatus: fixture?.status ?? s.fixtureStatus ?? null,
+      };
+    })
+    .filter((s: any) => {
+      const fixture = s.fixture;
+      if (!fixture) return false;
+      if (fixture.status !== "upcoming") return false;
+      if (fixture.startTime && new Date(fixture.startTime).getTime() <= nowMs) return false;
+      return true;
+    });
 
   res.json({ code: booking.code, expiresAt: booking.expiresAt, createdAt: booking.createdAt, selections: enriched });
 });

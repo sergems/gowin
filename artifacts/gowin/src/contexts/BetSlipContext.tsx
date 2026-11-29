@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useRef, ReactNode } from "react";
+import { createContext, useContext, useState, useEffect, useRef, useCallback, ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { usePlaceBet, getGetMyWalletQueryKey, getGetMyBetsQueryKey } from "@workspace/api-client-react";
 import { useToast } from "@/hooks/use-toast";
@@ -140,13 +140,31 @@ export function BetSlipProvider({ children }: { children: ReactNode }) {
   const [lastPlacedBet, setLastPlacedBet] = useState<PlacedBetDetails | null>(null);
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const { formatCurrency, maxWin: siteMaxWin } = useSiteSettings();
+  const { formatCurrency, maxWin: siteMaxWin, t } = useSiteSettings();
 
   // ── Live bet slip synchronization ─────────────────────────────────────────────
   // Keep a ref so we can read current selections inside the effect without
   // making it a dependency (which would cause infinite re-runs).
   const selectionsRef = useRef<BetSlipItem[]>([]);
   useEffect(() => { selectionsRef.current = selections; }, [selections]);
+
+  // Auto-remove events that have started from unplaced coupons.
+  useEffect(() => {
+    const prune = () => {
+      const now = Date.now();
+      setSelections((prev) => {
+        const next = prev.filter((s) => {
+          if (s.fixtureStatus === "live" || s.fixtureStatus === "finished" || s.fixtureStatus === "cancelled") return false;
+          if (s.startTime && new Date(s.startTime).getTime() <= now) return false;
+          return true;
+        });
+        return next.length === prev.length ? prev : next;
+      });
+    };
+    prune();
+    const t = setInterval(prune, 15000);
+    return () => clearInterval(t);
+  }, []);
 
   const { latestOddsUpdate } = useLiveSocketContext();
 
@@ -232,6 +250,22 @@ export function BetSlipProvider({ children }: { children: ReactNode }) {
   const maxSelections = winBonusConfig?.maxSelections ?? DEFAULT_MAX_SELECTIONS;
 
   const addSelection = (item: BetSlipItem) => {
+    if (item.fixtureStatus === "live" || item.fixtureStatus === "finished" || item.fixtureStatus === "cancelled") {
+      toast({
+        title: t("betslip.unavailable"),
+        description: t("betslip.events_started"),
+        variant: "destructive",
+      });
+      return;
+    }
+    if (item.startTime && new Date(item.startTime).getTime() <= Date.now()) {
+      toast({
+        title: t("betslip.unavailable"),
+        description: t("betslip.events_started"),
+        variant: "destructive",
+      });
+      return;
+    }
     // Check against the current value outside the updater — side effects such as
     // toasts must never run inside a React state updater (they can run twice in StrictMode).
     const filtered = selections.filter((s) => s.fixtureId !== item.fixtureId);
@@ -246,14 +280,14 @@ export function BetSlipProvider({ children }: { children: ReactNode }) {
     setSelections([...filtered, item]);
   };
 
-  const removeSelection = (oddsId: number) => {
+  const removeSelection = useCallback((oddsId: number) => {
     setSelections((prev) => prev.filter((s) => s.oddsId !== oddsId));
-  };
+  }, []);
 
-  const clearSlip = () => {
+  const clearSlip = useCallback(() => {
     setSelections([]);
     setStake(0);
-  };
+  }, []);
 
   // ── Odds & bonus calculations ─────────────────────────────────────────────────
   const totalOdds = selections.reduce((acc, curr) => acc * curr.odds, 1);
@@ -304,13 +338,13 @@ export function BetSlipProvider({ children }: { children: ReactNode }) {
 
       const placed: PlacedBetDetails = {
         code: (result as any).code || "",
-        stake,
-        totalOdds: selections.length > 0 ? totalOdds : 0,
-        potentialWin,
-        bonusPercentage: (result as any).bonusPercentage ?? bonusPercentage,
-        bonusAmount: (result as any).bonusAmount ?? bonusAmount,
-        baseWin: (result as any).baseWin ?? baseWin,
-        qualifyingSelections: (result as any).qualifyingSelections ?? qualifyingSelections,
+        stake: Number((result as any).stake ?? stake),
+        totalOdds: Number((result as any).totalOdds ?? (selections.length > 0 ? totalOdds : 0)),
+        potentialWin: Number((result as any).potentialWin ?? potentialWin),
+        bonusPercentage: Number((result as any).bonusPercentage ?? bonusPercentage),
+        bonusAmount: Number((result as any).bonusAmount ?? bonusAmount),
+        baseWin: Number((result as any).baseWin ?? baseWin),
+        qualifyingSelections: Number((result as any).qualifyingSelections ?? qualifyingSelections),
         selections: [...selections],
         placedAt: new Date(),
       };
@@ -368,10 +402,14 @@ export function BetSlipProvider({ children }: { children: ReactNode }) {
     const data = await res.json();
     const all: any[] = data.selections ?? [];
 
-    // Filter out played events — only load upcoming / live selections
+    // Filter out events that have already started or finished.
+    const now = Date.now();
     const loadable = all.filter((s: any) => {
       const status = s.fixture?.status ?? s.fixtureStatus;
-      return status !== "finished" && status !== "cancelled";
+      const startTime = s.fixture?.startTime ?? s.startTime;
+      if (status !== "upcoming") return false;
+      if (startTime && new Date(startTime).getTime() <= now) return false;
+      return true;
     });
     const skipped = all.length - loadable.length;
 

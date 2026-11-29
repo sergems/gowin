@@ -94,6 +94,22 @@ export function BetSlipBody({ onClose, onToggle }: BetSlipBodyProps) {
     return () => { cancelled = true; clearInterval(interval); };
   }, [fixtureIdsKey]);
 
+  // Auto-remove events that have started from unplaced coupons.
+  useEffect(() => {
+    if (selections.length === 0) return;
+    const now = Date.now();
+    const startedIds = selections
+      .filter((s) => {
+        const live = liveData.get(s.fixtureId);
+        if (live && (live.status === "live" || live.status === "finished" || live.status === "cancelled")) return true;
+        if (s.startTime && new Date(s.startTime).getTime() <= now) return true;
+        return false;
+      })
+      .map((s) => s.oddsId);
+    if (startedIds.length === 0) return;
+    for (const id of startedIds) removeSelection(id);
+  }, [selections, liveData, removeSelection]);
+
   // Derived Win Bonus UI values
   const config = winBonusConfig;
   const maxSel = config?.maxSelections ?? 50;
@@ -107,11 +123,11 @@ export function BetSlipBody({ onClose, onToggle }: BetSlipBodyProps) {
 
   const progressPct = Math.min((qualifyingSelections / maxSel) * 100, 100);
 
-  const hasStartedSelections = [...liveData.values()].some(
-    (d) => d.status === "finished" || d.status === "cancelled",
-  ) && selections.some((s) => {
+  const hasStartedSelections = selections.some((s) => {
     const d = liveData.get(s.fixtureId);
-    return d && (d.status === "finished" || d.status === "cancelled");
+    if (d && (d.status === "live" || d.status === "finished" || d.status === "cancelled")) return true;
+    if (s.startTime && new Date(s.startTime).getTime() <= Date.now()) return true;
+    return false;
   });
 
   async function handleBookBet() {
