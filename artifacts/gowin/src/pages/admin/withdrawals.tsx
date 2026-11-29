@@ -1,3 +1,4 @@
+import { friendlyError } from "@/lib/friendlyError";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
@@ -8,7 +9,6 @@ import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/StatusBadge";
 import { format } from "date-fns";
 import {
-import { friendlyError } from "@/lib/friendlyError";
   Clock, CheckCircle2, XCircle, Banknote, ChevronRight,
   Smartphone, Loader2, Send, Wifi,
 } from "lucide-react";
