@@ -31,6 +31,7 @@ import type { PlacedBetDetails } from "@/contexts/BetSlipContext";
 import { printBetSlip } from "@/lib/printBetSlip";
 import { BetSlipBody } from "./BetSlipBody";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
+import { useIsMobile } from "@/hooks/use-mobile";
 
 interface LeagueEntry { id: number; name: string; logo: string | null; fixtureCount: number; }
 interface CountryEntry { name: string; logo: string | null; leagues: LeagueEntry[]; }
@@ -238,6 +239,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const [location, navigate] = useLocation();
   const currentSearchStr = useSearch();
   const { selections, stake, lastPlacedBet, clearLastPlacedBet } = useBetSlip();
+  const isMobile = useIsMobile();
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [betSlipOpen, setBetSlipOpen] = useState(() => typeof window !== "undefined" && window.innerWidth >= 1280);
   const [sportsOpen, setSportsOpen] = useState(false);
@@ -249,7 +251,8 @@ export function Shell({ children }: { children: ReactNode }) {
 
   const prevSelectionsLen = useRef(0);
   useEffect(() => {
-    if (prevSelectionsLen.current === 0 && selections.length > 0) {
+    const isDesktop = typeof window !== "undefined" && window.innerWidth >= 768;
+    if (prevSelectionsLen.current === 0 && selections.length > 0 && isDesktop) {
       setBetSlipOpen(true);
     }
     if (prevSelectionsLen.current > 0 && selections.length === 0) {
@@ -545,13 +548,15 @@ export function Shell({ children }: { children: ReactNode }) {
             ) : null}
 
             {!isStaffRole && (
-              <Link href="/live" title={!open ? t("nav.live") : undefined} onClick={onNav}
-                className={`flex items-center gap-3 rounded-md text-sm font-medium transition-colors
-                  ${open ? "px-3 py-2" : "px-0 py-2 justify-center"}
-                  ${location.startsWith("/live") ? "bg-primary/10 text-primary" : "hover:bg-accent hover:text-accent-foreground text-muted-foreground"}`}>
+              <div
+                title={!open ? t("nav.live") : undefined}
+                aria-disabled="true"
+                className={`flex items-center gap-3 rounded-md text-sm font-medium text-muted-foreground/40 cursor-not-allowed select-none
+                  ${open ? "px-3 py-2" : "px-0 py-2 justify-center"}`}
+              >
                 <Zap className="w-4 h-4 shrink-0" />
                 {open && <span className="flex-1">{t("nav.live")}</span>}
-              </Link>
+              </div>
             )}
 
             {!isStaffRole && sportsData?.filter((s) => s.name !== "Football").map((sport) => (
@@ -963,6 +968,30 @@ export function Shell({ children }: { children: ReactNode }) {
         <aside className="w-80 border-l border-border bg-card hidden md:flex flex-col shrink-0">
           <BetSlipBody onToggle={() => setBetSlipOpen(false)} />
         </aside>
+      )}
+
+      {/* ── Mobile Bet Slip ─────────────────────────────────────────────────── */}
+      <Sheet open={isMobile && betSlipOpen && !location.startsWith("/lottery")} onOpenChange={setBetSlipOpen}>
+        <SheetContent side="right" className="w-full max-w-sm p-0 bg-card border-l border-border flex flex-col overflow-hidden md:hidden">
+          <BetSlipBody onToggle={() => setBetSlipOpen(false)} />
+        </SheetContent>
+      </Sheet>
+
+      {/* ── Mobile Floating Bet Slip Button ─────────────────────────────────── */}
+      {isMobile && !betSlipOpen && !location.startsWith("/lottery") && selections.length > 0 && (
+        <button
+          onClick={() => setBetSlipOpen(true)}
+          className="md:hidden fixed right-4 z-50 flex items-center gap-2 rounded-full bg-primary text-primary-foreground shadow-lg px-4 py-3 font-semibold active:scale-[0.98] transition-transform"
+          style={{ bottom: "calc(3.5rem + env(safe-area-inset-bottom, 0px) + 0.75rem)" }}
+          aria-label={t("betslip.title")}
+          title={t("betslip.title")}
+        >
+          <Ticket className="w-5 h-5" />
+          <span className="text-sm">{t("betslip.title")}</span>
+          <span className="min-w-5 h-5 px-1 rounded-full bg-primary-foreground text-primary text-[11px] font-bold flex items-center justify-center leading-none">
+            {selections.length > 99 ? "99+" : selections.length}
+          </span>
+        </button>
       )}
 
       {/* ── Mobile Bottom Nav ────────────────────────────────────────────────── */}

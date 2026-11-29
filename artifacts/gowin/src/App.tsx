@@ -168,8 +168,8 @@ function Router() {
           <Route path="/forgot-password" component={ForgotPassword} />
           <Route path="/reset-password" component={ResetPassword} />
           <Route path="/change-password" component={() => <ProtectedRoute component={ChangePassword} />} />
-          <Route path="/live" component={LiveBetting} />
-          <Route path="/live-betting" component={LiveBetting} />
+          <Route path="/live"><Redirect to="/" /></Route>
+          <Route path="/live-betting"><Redirect to="/" /></Route>
           <Route path="/sports" component={SportsHub} />
           <Route path="/sports/:sportId" component={SportsHub} />
           <Route path="/basketball">{() => <SportRedirect name="Basketball" />}</Route>
