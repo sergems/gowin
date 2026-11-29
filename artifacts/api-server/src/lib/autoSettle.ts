@@ -188,13 +188,19 @@ export async function autoSettleFinishedFixtures(): Promise<{
       claimState.claimed = true;
 
       if (!bet.branchId) {
-        const [wallet] = await tx
-          .select()
-          .from(walletsTable)
-          .where(eq(walletsTable.userId, bet.userId))
-          .limit(1);
+        const betCurrency = ((bet as any).currency ?? "USD") as "USD" | "CDF";
+        let [wallet] = bet.walletId
+          ? await tx.select().from(walletsTable).where(eq(walletsTable.id, bet.walletId as any)).limit(1)
+          : [];
+        if (!wallet) {
+          [wallet] = await tx
+            .select()
+            .from(walletsTable)
+            .where(and(eq(walletsTable.userId, bet.userId), eq(walletsTable.currency, betCurrency)))
+            .limit(1);
+        }
         if (wallet) {
-          claimState.currency = wallet.currency ?? "USD";
+          claimState.currency = (wallet.currency as "USD" | "CDF") ?? betCurrency;
           notifiedAmount = payout.toFixed(2);
           // Atomic numeric increment — no stale read-modify-write of the balance.
           await tx
@@ -204,6 +210,7 @@ export async function autoSettleFinishedFixtures(): Promise<{
           await tx.insert(transactionsTable).values({
             walletId: wallet.id,
             amount: notifiedAmount,
+            currency: claimState.currency,
             type: "bet_won",
             description: `Bet #${bet.id} won`,
           });

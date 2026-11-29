@@ -11,6 +11,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
 import { Save, RotateCcw, Users, DollarSign, Gift, Info } from "lucide-react";
+import { friendlyError } from "@/lib/friendlyError";
 
 interface ReferralConfig {
   enabled: boolean;
@@ -73,7 +74,7 @@ export default function AdminReferralSettings() {
       toast({ title: t("admin.referral.saved"), description: t("admin.referral.saved_desc"), variant: "success" });
     },
     onError: (err: any) => {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+      toast({ title: friendlyError("Error"), description: friendlyError(err), variant: "destructive" });
     },
   });
 

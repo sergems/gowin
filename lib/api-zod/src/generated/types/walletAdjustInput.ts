@@ -11,4 +11,5 @@ export interface WalletAdjustInput {
   /** @minimum 0.01 */
   amount: number;
   description: string;
+  currency?: "USD" | "CDF";
 }

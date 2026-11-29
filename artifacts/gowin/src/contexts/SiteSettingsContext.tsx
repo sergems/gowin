@@ -1,4 +1,4 @@
-import { createContext, useContext, ReactNode } from "react";
+import { createContext, useContext, useEffect, ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { translate, formatCurrencyValue, parseCurrencyInput, type Language, type TranslationKey } from "@/lib/i18n";
 
@@ -16,6 +16,8 @@ interface SiteSettingsContextValue {
   maxWin: number;
   t: (key: TranslationKey) => string;
   formatCurrency: (amount: number | string) => string;
+  // Format an amount in its native wallet/bet currency (no conversion).
+  formatMoney: (amount: number | string, moneyCurrency?: "USD" | "CDF" | string) => string;
   // Use for amounts tied to a historical record (a placed bet, a past transaction) that
   // stored its own exchangeRate snapshot — pass that snapshot so the displayed CDF value
   // never drifts if the site-wide rate changes later. Falls back to the live rate when
@@ -31,6 +33,7 @@ const SiteSettingsContext = createContext<SiteSettingsContextValue>({
   maxWin: 1_000_000,
   t: (key) => key,
   formatCurrency: (amount) => `${Number(amount).toFixed(2)}`,
+  formatMoney: (amount, moneyCurrency = "USD") => moneyCurrency === "CDF" ? `${Math.round(Number(amount)).toLocaleString()} CDF` : `$${Number(amount).toFixed(2)}`,
   formatCurrencyAt: (amount) => `${Number(amount).toFixed(2)}`,
   parseAmount: (amount) => Number(amount),
 });
@@ -53,9 +56,19 @@ export function SiteSettingsProvider({ children }: { children: ReactNode }) {
   const exchangeRate = data?.exchangeRate ?? 2800;
   const maxWin = data?.maxWin ?? 1_000_000;
 
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
+
   const t = (key: TranslationKey) => translate(key, language);
   const formatCurrency = (amount: number | string) =>
     formatCurrencyValue(Number(amount), currency, language, exchangeRate);
+  const formatMoney = (amount: number | string, moneyCurrency: "USD" | "CDF" | string = "USD") => {
+    const n = Number(amount);
+    const safe = Number.isFinite(n) ? n : 0;
+    if (moneyCurrency === "CDF") return `${Math.round(safe).toLocaleString("fr-FR")} CDF`;
+    return `$${safe.toFixed(2)}`;
+  };
   const formatCurrencyAt = (amount: number | string, rateOverride?: number | string | null) => {
     const rate = rateOverride !== undefined && rateOverride !== null && Number(rateOverride) > 0
       ? Number(rateOverride)
@@ -63,12 +76,12 @@ export function SiteSettingsProvider({ children }: { children: ReactNode }) {
     return formatCurrencyValue(Number(amount), currency, language, rate);
   };
   // Converts a value the user typed while viewing the site in the active currency
-  // back into the USD figure the backend expects (wallet balances/bet stakes are USD-only).
+  // back into the USD figure the backend expects (legacy USD-only flows).
   const parseAmount = (amount: number | string) =>
     parseCurrencyInput(Number(amount), currency, exchangeRate);
 
   return (
-    <SiteSettingsContext.Provider value={{ currency, language, exchangeRate, maxWin, t, formatCurrency, formatCurrencyAt, parseAmount }}>
+    <SiteSettingsContext.Provider value={{ currency, language, exchangeRate, maxWin, t, formatCurrency, formatMoney, formatCurrencyAt, parseAmount }}>
       {children}
     </SiteSettingsContext.Provider>
   );

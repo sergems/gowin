@@ -319,7 +319,13 @@ router.post("/bets/:id/cash-out", requireAuth, async (req: AuthRequest, res): Pr
         }
       }
 
-      const [wallet] = await tx.select().from(walletsTable).where(eq(walletsTable.userId, bet.userId)).limit(1);
+      const betCurrency = (((freshBet as any).currency ?? (bet as any).currency ?? "USD") as "USD" | "CDF");
+      let [wallet] = (freshBet as any).wallet_id || (bet as any).walletId
+        ? await tx.select().from(walletsTable).where(eq(walletsTable.id, ((freshBet as any).wallet_id ?? (bet as any).walletId) as number)).limit(1)
+        : [];
+      if (!wallet) {
+        [wallet] = await tx.select().from(walletsTable).where(and(eq(walletsTable.userId, bet.userId), eq(walletsTable.currency, betCurrency))).limit(1);
+      }
       if (!wallet) throw new Error("NO_WALLET");
 
       // Atomic increment (balance = balance + amount) directly in SQL rather than
@@ -333,6 +339,7 @@ router.post("/bets/:id/cash-out", requireAuth, async (req: AuthRequest, res): Pr
       await tx.insert(transactionsTable).values({
         walletId: wallet.id,
         amount: offer.offerAmount.toFixed(2),
+        currency: betCurrency,
         type: "cash_out",
         description: `Cash Out — Bet ${bet.code ?? "#" + bet.id}`,
       });

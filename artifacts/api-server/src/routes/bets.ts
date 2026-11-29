@@ -12,6 +12,7 @@ import {
 } from "@workspace/api-zod";
 import { getWinBonusConfig, calculateWinBonus } from "../lib/winBonus";
 import { checkBetLimits } from "../lib/responsibleGambling";
+import { getOrCreateUserWallet, normalizeCurrency } from "../lib/wallets";
 
 const router = Router();
 
@@ -44,6 +45,7 @@ router.post("/bets", requireAuth, async (req: AuthRequest, res): Promise<void> =
     return;
   }
   const { stake, selections } = parsed.data;
+  const currency = normalizeCurrency((parsed.data as any).currency, "USD");
 
   // Validate all fixtures are still open for betting
   const fixtureIds = [...new Set(selections.map((s) => s.fixtureId))];
@@ -125,12 +127,12 @@ router.post("/bets", requireAuth, async (req: AuthRequest, res): Promise<void> =
     return;
   }
 
-  const rgBlock = await checkBetLimits(req.userId!, stake);
+  const rgBlock = await checkBetLimits(req.userId!, stake, currency);
   if (rgBlock) { res.status(403).json({ error: rgBlock }); return; }
 
-  const [wallet] = await db.select().from(walletsTable).where(eq(walletsTable.userId, req.userId!)).limit(1);
-  if (!wallet || parseFloat(wallet.balance) < stake) {
-    res.status(400).json({ error: "Insufficient wallet balance" });
+  const wallet = await getOrCreateUserWallet(req.userId!, currency);
+  if (parseFloat(wallet.balance) < stake) {
+    res.status(400).json({ error: `Insufficient ${currency} wallet balance` });
     return;
   }
 
@@ -158,9 +160,9 @@ router.post("/bets", requireAuth, async (req: AuthRequest, res): Promise<void> =
 
   const bet = await db.transaction(async (tx) => {
     // Re-read wallet inside transaction for a consistent balance
-    const [freshWallet] = await tx.select().from(walletsTable).where(eq(walletsTable.userId, req.userId!)).limit(1);
+    const [freshWallet] = await tx.select().from(walletsTable).where(and(eq(walletsTable.userId, req.userId!), eq(walletsTable.currency, currency))).limit(1);
     if (!freshWallet || parseFloat(freshWallet.balance) < stake) {
-      throw new Error("Insufficient wallet balance");
+      throw new Error(`Insufficient ${currency} wallet balance`);
     }
 
     const newBalance = parseFloat(freshWallet.balance) - stake;
@@ -169,6 +171,8 @@ router.post("/bets", requireAuth, async (req: AuthRequest, res): Promise<void> =
     const [newBet] = await tx.insert(betsTable).values({
       code,
       userId: req.userId!,
+      walletId: freshWallet.id,
+      currency,
       stake: stake.toFixed(2),
       totalOdds: totalOdds.toFixed(4),
       potentialWin: potentialWin.toFixed(2),
@@ -198,6 +202,7 @@ router.post("/bets", requireAuth, async (req: AuthRequest, res): Promise<void> =
     await tx.insert(transactionsTable).values({
       walletId: freshWallet.id,
       amount: stake.toFixed(2),
+      currency,
       type: "bet_placed",
       description: `Bet ${newBet.code ?? "#" + newBet.id} placed`,
     });
@@ -219,6 +224,8 @@ function formatBet(bet: any, user?: any, branchName?: string | null) {
     id: bet.id,
     code: bet.code ?? null,
     userId: bet.userId,
+    walletId: bet.walletId ?? null,
+    currency: bet.currency ?? "USD",
     stake: parseFloat(bet.stake),
     totalOdds: parseFloat(bet.totalOdds),
     potentialWin: parseFloat(bet.potentialWin),
@@ -607,13 +614,20 @@ router.patch("/bets/:id/void", requireAdminOrManager, async (req: AuthRequest, r
 
   const [updated] = await db.update(betsTable).set({ status: "void" }).where(eq(betsTable.id, bet.id)).returning();
 
-  const [wallet] = await db.select().from(walletsTable).where(eq(walletsTable.userId, bet.userId)).limit(1);
+  const betCurrency = normalizeCurrency((bet as any).currency, "USD");
+  let wallet = bet.walletId
+    ? (await db.select().from(walletsTable).where(eq(walletsTable.id, bet.walletId)).limit(1))[0]
+    : undefined;
+  if (!wallet) {
+    wallet = await getOrCreateUserWallet(bet.userId, betCurrency);
+  }
   if (wallet) {
     const refunded = parseFloat(wallet.balance) + parseFloat(bet.stake);
     await db.update(walletsTable).set({ balance: refunded.toFixed(2) }).where(eq(walletsTable.id, wallet.id));
     await db.insert(transactionsTable).values({
       walletId: wallet.id,
       amount: bet.stake,
+      currency: betCurrency,
       type: "bet_refund",
       description: `Bet ${bet.code ?? "#" + bet.id} voided - stake refunded`,
     });

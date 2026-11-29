@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { format } from "date-fns";
 import { Badge } from "@/components/ui/badge";
+import { friendlyError } from "@/lib/friendlyError";
 
 interface Branch {
   id: number;
@@ -175,14 +176,14 @@ export default function BranchesPage() {
   const createMut = useMutation({
     mutationFn: (body: typeof emptyForm) => api.post<Branch>("/api/admin/branches", body).then((r) => r.data),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["admin-branches"] }); setShowCreate(false); setForm(emptyForm); setError(""); },
-    onError: (e: any) => setError(e.message ?? "Failed to create branch"),
+    onError: (e: any) => setError(friendlyError(e) ?? "Failed to create branch"),
   });
 
   const updateMut = useMutation({
     mutationFn: ({ id, body }: { id: number; body: Partial<typeof emptyForm & { status: string }> }) =>
       api.patch<Branch>(`/api/admin/branches/${id}`, body).then((r) => r.data),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["admin-branches"] }); setEditBranch(null); setError(""); },
-    onError: (e: any) => setError(e.message ?? "Failed to update branch"),
+    onError: (e: any) => setError(friendlyError(e) ?? "Failed to update branch"),
   });
 
   const deleteMut = useMutation({
@@ -200,7 +201,7 @@ export default function BranchesPage() {
       qc.invalidateQueries({ queryKey: ["branch-members"] });
       qc.invalidateQueries({ queryKey: ["admin-branches"] });
     },
-    onError: (e: any) => setError(e.message ?? "Failed to create branch admin"),
+    onError: (e: any) => setError(friendlyError(e) ?? "Failed to create branch admin"),
   });
 
   const branches: Branch[] = data?.branches ?? [];
@@ -479,7 +480,7 @@ export default function BranchesPage() {
                     setCreditAmount("");
                     setCreditNotes("");
                   } catch (e: any) {
-                    setError(e.response?.data?.error ?? e.message ?? "Failed to credit branch");
+                    setError(e.response?.data?.error ?? friendlyError(e) ?? "Failed to credit branch");
                   } finally {
                     setCreditLoading(false);
                   }
@@ -546,7 +547,7 @@ export default function BranchesPage() {
                     setDebitAmount("");
                     setDebitNotes("");
                   } catch (e: any) {
-                    setError(e.response?.data?.error ?? e.message ?? "Failed to debit branch");
+                    setError(e.response?.data?.error ?? friendlyError(e) ?? "Failed to debit branch");
                   } finally {
                     setDebitLoading(false);
                   }

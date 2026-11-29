@@ -17,6 +17,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
 import { StatusBadge } from "@/components/StatusBadge";
+import { friendlyError } from "@/lib/friendlyError";
 
 async function postWalletAction(path: string, token: string | null, body: object) {
   const res = await fetch(path, {
@@ -168,11 +169,25 @@ function AccountSelector({
 }
 
 export default function Wallet() {
-  const { data: wallet, isLoading: isWalletLoading } = useGetMyWallet();
-  const { data: transactionsData, isLoading: isTransactionsLoading } = useGetMyTransactions();
   const { token, user } = useAuth();
   const { toast } = useToast();
-  const { formatCurrency, parseAmount, t } = useSiteSettings();
+  const { formatCurrency, formatMoney, parseAmount, t } = useSiteSettings();
+  const { data: wallet, isLoading: isWalletLoading } = useGetMyWallet() as any;
+  const [txCurrency, setTxCurrency] = useState<"USD" | "CDF">("USD");
+  const { data: transactionsData, isLoading: isTransactionsLoading } = useQuery({
+    queryKey: ["/api/wallet/transactions", txCurrency],
+    queryFn: async () => {
+      const res = await fetch(`/api/wallet/transactions?currency=${txCurrency}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) throw new Error("Failed to load transactions");
+      return res.json();
+    },
+    enabled: !!token,
+  }) as any;
+  const wallets: any[] = Array.isArray((wallet as any)?.wallets) ? (wallet as any).wallets : (wallet ? [wallet] : []);
+  const usdWallet = wallets.find((w) => w.currency === "USD") ?? wallet;
+  const cdfWallet = wallets.find((w) => w.currency === "CDF");
   const queryClient = useQueryClient();
   const [, navigate] = useLocation();
   const searchStr = useSearch();
@@ -283,7 +298,7 @@ export default function Wallet() {
     onSuccess: (data) => {
       navigate(`/wallet/deposit/${data.depositId}`);
     },
-    onError: (e: any) => toast({ title: t("wallet.deposit_failed"), description: e.message, variant: "destructive" }),
+    onError: (e: any) => toast({ title: t("wallet.deposit_failed"), description: friendlyError(e), variant: "destructive" }),
   });
 
   const withdrawMutation = useMutation({
@@ -307,7 +322,7 @@ export default function Wallet() {
       queryClient.invalidateQueries({ queryKey: ["/api/wallet"] });
       queryClient.invalidateQueries({ queryKey: ["/api/wallet/withdrawals"] });
     },
-    onError: (e: any) => toast({ title: t("wallet.request_failed"), description: e.message, variant: "destructive" }),
+    onError: (e: any) => toast({ title: t("wallet.request_failed"), description: friendlyError(e), variant: "destructive" }),
   });
 
   const handleRedeemVoucher = async () => {
@@ -326,7 +341,7 @@ export default function Wallet() {
       queryClient.invalidateQueries({ queryKey: ["/api/wallet"] });
       queryClient.invalidateQueries({ queryKey: ["/api/wallet/transactions"] });
     } catch (e: any) {
-      toast({ title: t("wallet.redemption_failed"), description: e.message, variant: "destructive" });
+      toast({ title: t("wallet.redemption_failed"), description: friendlyError(e), variant: "destructive" });
     } finally {
       setIsRedeeming(false);
     }
@@ -373,34 +388,35 @@ export default function Wallet() {
         </p>
       </div>
 
-      {/* Balance card */}
+      {/* Balance cards */}
       {isWalletLoading ? (
         <div className="h-20 bg-accent/50 rounded-xl animate-pulse" />
       ) : (
-        <Card data-premium-card="balance" className="border-primary/30">
-          <CardContent className="p-5 sm:p-6">
-            <div className="relative flex flex-col items-center text-center gap-2">
-              <div className="w-10 h-10 rounded-full bg-primary/15 border border-primary/30 flex items-center justify-center shadow-[0_0_28px_-10px_hsl(var(--primary))]">
-                <WalletIcon className="w-5 h-5 text-primary" />
-              </div>
-              <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-[0.2em]">
-                {isRestrictedRole ? t("wallet.balance_allocated") : t("wallet.balance")}
-              </p>
-              <h2 className="balance-amount text-3xl sm:text-4xl font-bold text-foreground leading-none">
-                {formatCurrency(wallet?.balance ?? 0)}
-              </h2>
-              {(wallet?.bonusBalance ?? 0) > 0 && (
-                <div className="flex items-center gap-2 rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-xs">
-                  <span className="text-amber-400/80">{t("wallet.bonus_label")}</span>
-                  <span className="font-semibold text-amber-400">{formatCurrency(wallet?.bonusBalance ?? 0)}</span>
-                  {(wallet?.bonusRolloverRemaining ?? 0) > 0 && (
-                    <span className="text-muted-foreground">· ${Number(wallet?.bonusRolloverRemaining ?? 0).toFixed(2)} {t("wallet.rollover_remaining")}</span>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {[usdWallet, cdfWallet].filter(Boolean).map((w: any) => (
+            <Card key={w.currency} data-premium-card="balance" className={w.currency === "USD" ? "border-primary/30" : "border-amber-500/40"}>
+              <CardContent className="p-5 sm:p-6">
+                <div className="relative flex flex-col items-center text-center gap-2">
+                  <div className={`w-10 h-10 rounded-full flex items-center justify-center ${w.currency === "USD" ? "bg-primary/15 border border-primary/30 text-primary" : "bg-amber-500/15 border border-amber-500/40 text-amber-400"}`}>
+                    <WalletIcon className="w-5 h-5" />
+                  </div>
+                  <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-[0.2em]">
+                    {w.currency} {isRestrictedRole ? t("wallet.balance_allocated") : t("wallet.balance")}
+                  </p>
+                  <h2 className="balance-amount text-3xl sm:text-4xl font-bold text-foreground leading-none">
+                    {formatMoney(w.balance ?? 0, w.currency)}
+                  </h2>
+                  {(w?.bonusBalance ?? 0) > 0 && (
+                    <div className="flex items-center gap-2 rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-xs">
+                      <span className="text-amber-400/80">{t("wallet.bonus_label")}</span>
+                      <span className="font-semibold text-amber-400">{formatMoney(w?.bonusBalance ?? 0, w.currency)}</span>
+                    </div>
                   )}
                 </div>
-              )}
-            </div>
-          </CardContent>
-        </Card>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
       )}
 
       {/* Action Tabs — hidden for staff */}
@@ -495,7 +511,7 @@ export default function Wallet() {
                               : "border-border bg-accent/20 text-muted-foreground hover:border-primary/40"
                           }`}
                         >
-                          {cur === "CDF" ? "CDF (FC)" : "USD ($)"}
+                          {cur === "CDF" ? "CDF" : "USD ($)"}
                         </button>
                       ))}
                     </div>
@@ -652,7 +668,7 @@ export default function Wallet() {
                           : "border-border bg-accent/20 text-muted-foreground hover:border-destructive/40"
                       }`}
                     >
-                      {cur === "CDF" ? "CDF (FC)" : "USD ($)"}
+                      {cur === "CDF" ? "CDF" : "USD ($)"}
                     </button>
                   ))}
                 </div>
@@ -788,9 +804,16 @@ export default function Wallet() {
       {/* Transaction History */}
       {!isRestrictedRole && (
         <div>
-          <div className="flex items-center gap-2 mb-3">
-            <HistoryIcon className="w-4 h-4 text-primary" />
-            <h2 className="text-sm font-bold tracking-tight">{t("wallet.transaction_history")}</h2>
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <div className="flex items-center gap-2">
+              <HistoryIcon className="w-4 h-4 text-primary" />
+              <h2 className="text-sm font-bold tracking-tight">{t("wallet.transaction_history")}</h2>
+            </div>
+            <div className="flex rounded-md border border-border overflow-hidden">
+              {(["USD", "CDF"] as const).map((c) => (
+                <button key={c} type="button" onClick={() => setTxCurrency(c)} className={`px-2.5 py-1 text-xs font-semibold ${txCurrency === c ? "bg-primary text-primary-foreground" : "bg-background text-muted-foreground"}`}>{c}</button>
+              ))}
+            </div>
           </div>
           {isTransactionsLoading ? (
             <div className="space-y-2">{[1, 2, 3].map((i) => <div key={i} className="h-12 bg-accent/50 rounded-lg animate-pulse" />)}</div>
@@ -800,7 +823,7 @@ export default function Wallet() {
             </div>
           ) : (
             <div className="space-y-1.5">
-              {transactions.map((tx) => {
+              {transactions.map((tx: any) => {
                 const isFailed = tx.type === "deposit_failed";
                 const isCredit = !isFailed && ["credit", "bet_won", "bet_refund", "voucher_redeem"].includes(tx.type);
                 return (
@@ -817,7 +840,7 @@ export default function Wallet() {
                       </div>
                     </div>
                     <div className={`text-sm font-bold shrink-0 ml-2 ${isFailed ? "text-destructive/80" : isCredit ? "text-primary" : "text-destructive"}`}>
-                      {isFailed ? "" : isCredit ? "+" : "−"}{formatCurrency(Math.abs(Number(tx.amount)))}
+                      {isFailed ? "" : isCredit ? "+" : "−"}{formatMoney(Math.abs(Number(tx.amount)), tx.currency || txCurrency)}
                     </div>
                   </div>
                 );

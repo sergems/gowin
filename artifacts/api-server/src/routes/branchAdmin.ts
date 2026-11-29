@@ -151,7 +151,10 @@ router.post("/branch/agents", requireBranchAdmin, async (req: AuthRequest, res):
     mustChangePassword: true,
   }).returning();
 
-  await db.insert(walletsTable).values({ userId: agent.id, balance: "0.00" });
+  await db.insert(walletsTable).values([
+    { userId: agent.id, balance: "0.00", currency: "USD" },
+    { userId: agent.id, balance: "0.00", currency: "CDF" },
+  ]);
 
   res.status(201).json({
     agent: { id: agent.id, username: agent.username, email: agent.email, firstName: agent.firstName, lastName: agent.lastName, role: agent.role },
@@ -405,7 +408,13 @@ router.patch("/branch/bets/:id/void", requireBranchAdmin, async (req: AuthReques
 
   // Refund the stake to the agent's wallet (or the user's wallet if placed directly)
   const targetUserId = bet.agentId ?? bet.userId;
-  const [wallet] = await db.select().from(walletsTable).where(eq(walletsTable.userId, targetUserId)).limit(1);
+  const betCurrency = ((bet as any).currency === "CDF" ? "CDF" : "USD") as "USD" | "CDF";
+  let [wallet] = (bet as any).walletId
+    ? await db.select().from(walletsTable).where(eq(walletsTable.id, (bet as any).walletId)).limit(1)
+    : [];
+  if (!wallet) {
+    [wallet] = await db.select().from(walletsTable).where(and(eq(walletsTable.userId, targetUserId), eq(walletsTable.currency, betCurrency))).limit(1);
+  }
   if (wallet) {
     const newBalance = parseFloat(wallet.balance) + parseFloat(bet.stake as any);
     await db.update(walletsTable)
@@ -414,6 +423,7 @@ router.patch("/branch/bets/:id/void", requireBranchAdmin, async (req: AuthReques
     await db.insert(transactionsTable).values({
       walletId: wallet.id,
       amount: String(bet.stake),
+      currency: betCurrency,
       type: "credit",
       description: `Bet ${bet.code ?? "#" + bet.id} voided — stake refunded`,
     });

@@ -185,7 +185,10 @@ router.post("/auth/register", async (req, res): Promise<void> => {
     })
     .returning();
 
-  await db.insert(walletsTable).values({ userId: user.id, balance: "0.00" });
+  await db.insert(walletsTable).values([
+    { userId: user.id, balance: "0.00", currency: "USD" },
+    { userId: user.id, balance: "0.00", currency: "CDF" },
+  ]);
 
   // Credit signup bonus to new user if referral is active
   if (referredBy) {

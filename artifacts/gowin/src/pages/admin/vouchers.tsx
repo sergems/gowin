@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Ticket, Plus, Copy, CheckCircle, Clock, Building2, User, Send, ChevronDown, X } from "lucide-react";
 import { format } from "date-fns";
+import { friendlyError } from "@/lib/friendlyError";
 
 const VOUCHER_VALUES = [1, 5, 10, 50, 100];
 const QUANTITY_OPTIONS = [1, 5, 10, 25, 50];
@@ -113,7 +114,7 @@ export default function AdminVouchers() {
       toast({ title: `${quantity} voucher${quantity > 1 ? "s" : ""} created`, description: `${formatCurrency(selectedValue)} each` });
       queryClient.invalidateQueries({ queryKey: ["/api/admin/vouchers"] });
     } catch (e: any) {
-      toast({ title: "Failed to create vouchers", description: e.message, variant: "destructive" });
+      toast({ title: "Failed to create vouchers", description: friendlyError(e), variant: "destructive" });
     } finally {
       setIsCreating(false);
     }
@@ -153,7 +154,7 @@ export default function AdminVouchers() {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/vouchers"] });
       clearSelection();
     } catch (e: any) {
-      toast({ title: "Allocation failed", description: e.message, variant: "destructive" });
+      toast({ title: "Allocation failed", description: friendlyError(e), variant: "destructive" });
     } finally {
       setIsAllocating(false);
     }

@@ -8,6 +8,7 @@ import { useToast } from "@/hooks/use-toast";
 import { ArrowLeft, Mail } from "lucide-react";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
 import { Seo } from "@/components/Seo";
+import { friendlyError } from "@/lib/friendlyError";
 
 export default function ForgotPassword() {
   const [email, setEmail] = useState("");
@@ -31,7 +32,7 @@ export default function ForgotPassword() {
       }
       setSent(true);
     } catch (err: any) {
-      toast({ title: t("forgot.error_title"), description: err.message, variant: "destructive" });
+      toast({ title: t("forgot.error_title"), description: friendlyError(err), variant: "destructive" });
     } finally {
       setLoading(false);
     }

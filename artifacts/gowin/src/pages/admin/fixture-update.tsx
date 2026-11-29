@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { useToast } from "@/hooks/use-toast";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
 import { Clock, Search, RefreshCw, CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
+import { friendlyError } from "@/lib/friendlyError";
 
 const STATUS_COLORS: Record<string, string> = {
   upcoming: "border-border text-muted-foreground",
@@ -127,7 +128,7 @@ export default function FixtureUpdate() {
       refetch();
       setEditFixture(null);
     } catch (err: any) {
-      toast({ title: t("fixture_update.error"), description: err.message, variant: "destructive" });
+      toast({ title: t("fixture_update.error"), description: friendlyError(err), variant: "destructive" });
     } finally {
       setSaving(false);
     }

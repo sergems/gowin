@@ -15,6 +15,7 @@ import {
 import { Wallet, Loader2, TrendingDown, AlertTriangle, TrendingUp, Ban } from "lucide-react";
 import { getGetMyWalletQueryKey } from "@workspace/api-client-react";
 import { subscribeCashOutUpdates, onCashOutUpdate } from "@/lib/cashOutUpdates";
+import { friendlyError } from "@/lib/friendlyError";
 
 export interface CashOutOffer {
   eligible: boolean;
@@ -136,13 +137,13 @@ export function CashOutButton({
         queryClient.setQueryData<CashOutOffer>(["cash-out-offer", betId], err.offer);
         toast({
           title: t("bets.cash_out_offer_changed"),
-          description: err.message,
+          description: friendlyError(err),
           variant: "destructive",
         });
       } else {
         toast({
           title: t("bets.cash_out_error"),
-          description: err.message,
+          description: friendlyError(err),
           variant: "destructive",
         });
       }

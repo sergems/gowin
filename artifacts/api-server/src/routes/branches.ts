@@ -145,7 +145,10 @@ router.post("/admin/branches/:id/admins", requireAdmin, async (req: AuthRequest,
     mustChangePassword: true,
   }).returning();
 
-  await db.insert(walletsTable).values({ userId: user.id, balance: "0.00" });
+  await db.insert(walletsTable).values([
+    { userId: user.id, balance: "0.00", currency: "USD" },
+    { userId: user.id, balance: "0.00", currency: "CDF" },
+  ]);
 
   // Whitelist the response — never leak password_hash or other internal columns.
   res.status(201).json({

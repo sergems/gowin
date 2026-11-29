@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import api from "../../lib/api";
 import { useSiteSettings } from "../../contexts/SiteSettingsContext";
 import { Users, Plus, UserX, UserCheck, DollarSign, ShieldCheck } from "lucide-react";
+import { friendlyError } from "@/lib/friendlyError";
 
 interface Agent {
   id: number;
@@ -50,14 +51,14 @@ export default function BranchAgentsPage() {
       setTempCred({ username: data.agent.username, email: data.agent.email, tempPassword: data.tempPassword, role: data.agent.role });
       setError("");
     },
-    onError: (e: any) => setError(e.response?.data?.error ?? e.message ?? "Failed to create staff account"),
+    onError: (e: any) => setError(e.response?.data?.error ?? friendlyError(e) ?? "Failed to create staff account"),
   });
 
   const suspendMut = useMutation({
     mutationFn: ({ id, disabled }: { id: number; disabled: boolean }) =>
       api.patch<{ ok: boolean }>(`/api/branch/agents/${id}/suspend`, { disabled }).then((r) => r.data),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["branch-agents"] }),
-    onError: (e: any) => toast({ title: "Error", description: e.response?.data?.error ?? e.message ?? "Failed to update staff status", variant: "destructive" }),
+    onError: (e: any) => toast({ title: friendlyError("Error"), description: e.response?.data?.error ?? friendlyError(e) ?? "Failed to update staff status", variant: "destructive" }),
   });
 
   const agents: Agent[] = data?.agents ?? [];

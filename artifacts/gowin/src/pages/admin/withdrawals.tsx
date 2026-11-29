@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/StatusBadge";
 import { format } from "date-fns";
 import {
+import { friendlyError } from "@/lib/friendlyError";
   Clock, CheckCircle2, XCircle, Banknote, ChevronRight,
   Smartphone, Loader2, Send, Wifi,
 } from "lucide-react";
@@ -245,7 +246,7 @@ export default function AdminWithdrawals() {
     },
     onError: (e: any) => {
       setPayingId(null);
-      toast({ title: t("admin.withdrawals.payout_failed"), description: e.message, variant: "destructive" });
+      toast({ title: t("admin.withdrawals.payout_failed"), description: friendlyError(e), variant: "destructive" });
       queryClient.invalidateQueries({ queryKey: ["/api/admin/withdrawals"] });
     },
   });
@@ -260,7 +261,7 @@ export default function AdminWithdrawals() {
       };
       toast({ title: labels[status] ?? "Updated", variant: "success" });
     } catch (e: any) {
-      toast({ title: t("admin.withdrawals.action_failed"), description: e.message, variant: "destructive" });
+      toast({ title: t("admin.withdrawals.action_failed"), description: friendlyError(e), variant: "destructive" });
     }
   };
 

@@ -17,6 +17,7 @@ import {
   Clock, BarChart3, TrendingUp, Wallet, Share2, Sparkles,
 } from "lucide-react";
 import { format } from "date-fns";
+import { friendlyError } from "@/lib/friendlyError";
 
 interface AdminSettings {
   hasApiKey: boolean;
@@ -183,7 +184,7 @@ export default function AdminSettings() {
       setJwtSecretInput("");
       queryClient.invalidateQueries({ queryKey: ["/api/admin/jwt-secret"] });
     },
-    onError: (e: any) => toast({ title: "Erreur", description: e.message, variant: "destructive" }),
+    onError: (e: any) => toast({ title: "Erreur", description: friendlyError(e), variant: "destructive" }),
   });
 
   const saveKeyMutation = useMutation({
@@ -202,7 +203,7 @@ export default function AdminSettings() {
       setNewKey("");
       queryClient.invalidateQueries({ queryKey: ["/api/admin/settings"] });
     },
-    onError: (e: any) => toast({ title: "Save failed", description: e.message, variant: "destructive" }),
+    onError: (e: any) => toast({ title: friendlyError("Save failed"), description: friendlyError(e), variant: "destructive" }),
   });
 
   const saveEmailMutation = useMutation({
@@ -223,7 +224,7 @@ export default function AdminSettings() {
       toast({ title: "Email settings saved", variant: "success" });
       queryClient.invalidateQueries({ queryKey: ["/api/admin/email-settings"] });
     },
-    onError: (e: any) => toast({ title: "Save failed", description: e.message, variant: "destructive" }),
+    onError: (e: any) => toast({ title: friendlyError("Save failed"), description: friendlyError(e), variant: "destructive" }),
   });
 
   const testEmailMutation = useMutation({
@@ -238,7 +239,7 @@ export default function AdminSettings() {
       return data;
     },
     onSuccess: () => toast({ title: "Test email sent", description: `Check inbox at ${testEmailTo}` }),
-    onError: (e: any) => toast({ title: "Test failed", description: e.message, variant: "destructive" }),
+    onError: (e: any) => toast({ title: friendlyError("Test failed"), description: friendlyError(e), variant: "destructive" }),
   });
 
   const [syncingSport, setSyncingSport] = useState<string | null>(null);
@@ -260,7 +261,7 @@ export default function AdminSettings() {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/settings"] });
       queryClient.invalidateQueries({ queryKey: ["/api/fixtures"] });
     },
-    onError: (e: any) => toast({ title: "Sync failed", description: e.message, variant: "destructive" }),
+    onError: (e: any) => toast({ title: friendlyError("Sync failed"), description: friendlyError(e), variant: "destructive" }),
     onSettled: () => setSyncingSport(null),
   });
 
@@ -280,7 +281,7 @@ export default function AdminSettings() {
       toast({ title: "Site settings saved", description: "Currency and language updated site-wide.", variant: "success" });
       queryClient.invalidateQueries({ queryKey: ["/api/site-settings"] });
     },
-    onError: (e: any) => toast({ title: "Save failed", description: e.message, variant: "destructive" }),
+    onError: (e: any) => toast({ title: friendlyError("Save failed"), description: friendlyError(e), variant: "destructive" }),
   });
 
   // â”€â”€ Helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -841,7 +842,7 @@ function KelpaySettingsCard({ token, compact }: { token: string | null; compact:
       setLoaded(false);
       queryClient.invalidateQueries({ queryKey: ["/api/admin/kelpay/settings"] });
     },
-    onError: (e: any) => toast({ title: "Save failed", description: e.message, variant: "destructive" }),
+    onError: (e: any) => toast({ title: friendlyError("Save failed"), description: friendlyError(e), variant: "destructive" }),
   });
 
   const runTest = useMutation({
@@ -865,8 +866,8 @@ function KelpaySettingsCard({ token, compact }: { token: string | null; compact:
       });
     },
     onError: (e: any) => {
-      setResult({ error: e.message });
-      toast({ title: "Test failed", description: e.message, variant: "destructive" });
+      setResult({ error: friendlyError(e) });
+      toast({ title: friendlyError("Test failed"), description: friendlyError(e), variant: "destructive" });
     },
   });
 
@@ -881,7 +882,7 @@ function KelpaySettingsCard({ token, compact }: { token: string | null; compact:
       setResult(d);
       toast({ title: "Status checked", description: String(d.response?.transactionstatus ?? d.response?.description ?? ""), variant: "default" });
     },
-    onError: (e: any) => toast({ title: "Check failed", description: e.message, variant: "destructive" }),
+    onError: (e: any) => toast({ title: "Check failed", description: friendlyError(e), variant: "destructive" }),
   });
 
   // The backend includes the callback token; never rebuild it from app_url here.

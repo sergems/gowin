@@ -12,6 +12,7 @@ import { Gift } from "lucide-react";
 import { PasswordInput } from "@/components/ui/password-input";
 import gowinLogo from "@/assets/logo.png";
 import { Seo } from "@/components/Seo";
+import { friendlyError } from "@/lib/friendlyError";
 
 export default function Register() {
   const [username, setUsername] = useState("");
@@ -56,7 +57,7 @@ export default function Register() {
     } catch (err: any) {
       toast({
         title: "Registration failed",
-        description: err.message || "Could not create account",
+        description: friendlyError(err, "Could not create account"),
         variant: "destructive",
       });
     }

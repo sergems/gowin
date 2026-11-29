@@ -132,11 +132,17 @@ router.post("/fixtures/:id/settle", requireAdminOrManager, async (req: AuthReque
         : storedPotentialWin;
       totalPayout += payout;
       if (!bet.branchId) {
-        const [wallet] = await tx
-          .select()
-          .from(walletsTable)
-          .where(eq(walletsTable.userId, bet.userId))
-          .limit(1);
+        const betCurrency = ((bet as any).currency ?? "USD") as "USD" | "CDF";
+        let [wallet] = bet.walletId
+          ? await tx.select().from(walletsTable).where(eq(walletsTable.id, bet.walletId as any)).limit(1)
+          : [];
+        if (!wallet) {
+          [wallet] = await tx
+            .select()
+            .from(walletsTable)
+            .where(and(eq(walletsTable.userId, bet.userId), eq(walletsTable.currency, betCurrency)))
+            .limit(1);
+        }
         if (wallet) {
           await tx
             .update(walletsTable)
@@ -145,6 +151,7 @@ router.post("/fixtures/:id/settle", requireAdminOrManager, async (req: AuthReque
           await tx.insert(transactionsTable).values({
             walletId: wallet.id,
             amount: payout.toFixed(2),
+            currency: (wallet.currency as "USD" | "CDF") ?? betCurrency,
             type: "bet_won",
             description: `Bet #${bet.id} won`,
           });

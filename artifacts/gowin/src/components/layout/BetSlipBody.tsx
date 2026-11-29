@@ -11,6 +11,7 @@ import {
   PanelRightClose, Trophy, X, AlertTriangle, Upload,
   BookMarked, Copy, Check, Sparkles, ChevronRight, ChevronDown, ChevronUp,
 } from "lucide-react";
+import { friendlyError } from "@/lib/friendlyError";
 
 interface BetSlipBodyProps {
   onClose?: () => void;
@@ -24,10 +25,10 @@ interface FixtureLiveData {
 }
 
 export function BetSlipBody({ onClose, onToggle }: BetSlipBodyProps) {
-  const { t, formatCurrency, currency, parseAmount } = useSiteSettings();
-  const isForeignCurrency = currency !== "USD";
+  const { t, formatMoney, exchangeRate } = useSiteSettings();
   const {
     selections, removeSelection, stake, setStake,
+    betCurrency, setBetCurrency,
     totalOdds, potentialWin, isMaxWinCapped,
     winBonusConfig, qualifyingSelections, bonusPercentage,
     baseWin, bonusAmount, isWinBonusActive,
@@ -144,7 +145,7 @@ export function BetSlipBody({ onClose, onToggle }: BetSlipBodyProps) {
       setLoadCodeInput("");
       setShowLoadInput(false);
     } catch (err: any) {
-      setLoadCodeError(err.message || "Code not found");
+      setLoadCodeError(friendlyError(err, "Code not found"));
     } finally {
       setIsLoadingCode(false);
     }
@@ -442,33 +443,45 @@ export function BetSlipBody({ onClose, onToggle }: BetSlipBodyProps) {
             </div>
 
             <div className="flex justify-between items-center text-sm pt-2">
-              <span className="text-muted-foreground">{t("betslip.stake")} ({currency})</span>
+              <span className="text-muted-foreground">Wallet</span>
+              <div className="flex rounded-md border border-border overflow-hidden">
+                {(["USD", "CDF"] as const).map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => { setBetCurrency(c); setStake(0); setStakeInput(""); }}
+                    className={`px-2.5 py-1 text-xs font-semibold transition-colors ${betCurrency === c ? "bg-primary text-primary-foreground" : "bg-background text-muted-foreground hover:text-foreground"}`}
+                  >
+                    {c}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex justify-between items-center text-sm">
+              <span className="text-muted-foreground">{t("betslip.stake")} ({betCurrency})</span>
               <Input
                 type="text"
                 inputMode="decimal"
                 className="w-24 h-8 text-right font-medium"
                 value={stakeInput}
-                placeholder="0.00"
+                placeholder={betCurrency === "CDF" ? "0" : "0.00"}
                 onChange={(e) => {
                   const raw = e.target.value;
-                  if (raw === "" || /^\d*\.?\d*$/.test(raw)) {
+                  const pattern = betCurrency === "CDF" ? /^\d*$/ : /^\d*\.?\d*$/;
+                  if (raw === "" || pattern.test(raw)) {
                     setStakeInput(raw);
                     const parsed = parseFloat(raw);
-                    setStake(!isNaN(parsed) ? parseAmount(parsed) : 0);
+                    setStake(!isNaN(parsed) ? parsed : 0);
                   }
                 }}
                 onBlur={() => {
                   if (stakeInput && !isNaN(parseFloat(stakeInput))) {
-                    setStakeInput(parseFloat(stakeInput).toFixed(2));
+                    setStakeInput(betCurrency === "CDF" ? String(Math.round(parseFloat(stakeInput))) : parseFloat(stakeInput).toFixed(2));
                   }
                 }}
               />
             </div>
-            {isForeignCurrency && stake > 0 && (
-              <p className="text-[11px] text-muted-foreground text-right -mt-1">
-                ≈ ${stake.toFixed(2)} USD
-              </p>
-            )}
 
             <Separator className="my-2" />
 
@@ -477,20 +490,20 @@ export function BetSlipBody({ onClose, onToggle }: BetSlipBodyProps) {
               <div className="space-y-1.5">
                 <div className="flex justify-between text-sm">
                   <span className="text-muted-foreground">{t("betslip.base_win")}</span>
-                  <span className="font-medium">{formatCurrency(baseWin)}</span>
+                  <span className="font-medium">{formatMoney(baseWin, betCurrency)}</span>
                 </div>
                 <div className="flex justify-between text-sm">
                   <span className="flex items-center gap-1 text-primary">
                     <Sparkles className="w-3 h-3" />
                     Bonus ({bonusPercentage}%)
                   </span>
-                  <span className="font-medium text-primary">+ {formatCurrency(bonusAmount)}</span>
+                  <span className="font-medium text-primary">+ {formatMoney(bonusAmount, betCurrency)}</span>
                 </div>
                 <Separator className="my-1" />
                 <div className="flex justify-between text-sm">
                   <span className="text-muted-foreground font-semibold">{t("betslip.potential_win")}</span>
                   <span className="font-bold text-primary text-base">
-                    {formatCurrency(potentialWin)}
+                    {formatMoney(potentialWin, betCurrency)}
                   </span>
                 </div>
               </div>
@@ -498,14 +511,14 @@ export function BetSlipBody({ onClose, onToggle }: BetSlipBodyProps) {
               <div className="flex justify-between text-sm">
                 <span className="text-muted-foreground">{t("betslip.potential_win")}</span>
                 <span className="font-bold text-primary">
-                  {formatCurrency(potentialWin)}
+                  {formatMoney(potentialWin, betCurrency)}
                 </span>
               </div>
             )}
 
             {isMaxWinCapped && (
               <p className="text-[11px] text-amber-400 mt-1 text-right">
-                {t("betslip.max_payout_applied").replace("{amount}", formatCurrency(config?.maxPayout ?? 1_000_000))}
+                {t("betslip.max_payout_applied").replace("{amount}", formatMoney((config?.maxPayout ?? 1_000_000) * (betCurrency === "CDF" ? exchangeRate : 1), betCurrency))}
               </p>
             )}
           </div>

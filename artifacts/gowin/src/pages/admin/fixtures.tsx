@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import { fmtUTCDateTimeAdmin } from "@/lib/formatUTC";
+import { friendlyError } from "@/lib/friendlyError";
 
 export default function AdminFixtures() {
   const { data: fixturesData, isLoading } = useListFixtures();
@@ -58,7 +59,7 @@ export default function AdminFixtures() {
       queryClient.invalidateQueries({ queryKey: getListFixturesQueryKey() });
       setIsCreateOpen(false);
     } catch (err: any) {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+      toast({ title: friendlyError("Error"), description: friendlyError(err), variant: "destructive" });
     }
   };
 
@@ -92,7 +93,7 @@ export default function AdminFixtures() {
       queryClient.invalidateQueries({ queryKey: getListFixturesQueryKey() });
       setIsUpdateOpen(false);
     } catch (err: any) {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+      toast({ title: friendlyError("Error"), description: friendlyError(err), variant: "destructive" });
     }
   };
 

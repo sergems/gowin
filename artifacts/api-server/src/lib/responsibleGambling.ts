@@ -47,25 +47,45 @@ async function sumCompletedDepositsUsd(userId: number, since: Date): Promise<num
   }, 0);
 }
 
-async function sumStakes(userId: number, since: Date): Promise<number> {
-  const [row] = await db
-    .select({ total: sql<string>`coalesce(sum(${betsTable.stake}::numeric), 0)` })
+async function sumStakesUsd(userId: number, since: Date): Promise<number> {
+  const rows = await db
+    .select({ stake: betsTable.stake, currency: betsTable.currency, exchangeRate: betsTable.exchangeRate })
     .from(betsTable)
     .where(and(eq(betsTable.userId, userId), gte(betsTable.createdAt, since), sql`${betsTable.status} != 'void'`));
-  return parseFloat(row?.total ?? "0");
+  const fallbackRate = await getUsdToCdfRate();
+  return rows.reduce((sum, r) => {
+    const amt = parseFloat(r.stake);
+    if (!Number.isFinite(amt)) return sum;
+    if (r.currency === "CDF") {
+      const rate = parseFloat(String(r.exchangeRate ?? "")) || fallbackRate;
+      return sum + amt / rate;
+    }
+    return sum + amt;
+  }, 0);
 }
 
-async function sumNetLoss(userId: number, since: Date): Promise<number> {
-  // Net loss = stakes - payouts on settled bets in period.
-  const [row] = await db
+async function sumNetLossUsd(userId: number, since: Date): Promise<number> {
+  const rows = await db
     .select({
-      stakes: sql<string>`coalesce(sum(case when ${betsTable.status} != 'void' then ${betsTable.stake}::numeric else 0 end),0)`,
-      payouts: sql<string>`coalesce(sum(case when ${betsTable.status} = 'won' then ${betsTable.potentialWin}::numeric when ${betsTable.status} = 'cashed_out' then ${betsTable.cashOutAmount}::numeric else 0 end),0)`,
+      stake: betsTable.stake,
+      potentialWin: betsTable.potentialWin,
+      cashOutAmount: betsTable.cashOutAmount,
+      status: betsTable.status,
+      currency: betsTable.currency,
+      exchangeRate: betsTable.exchangeRate,
     })
     .from(betsTable)
     .where(and(eq(betsTable.userId, userId), gte(betsTable.createdAt, since)));
-  const stakes = parseFloat(row?.stakes ?? "0");
-  const payouts = parseFloat(row?.payouts ?? "0");
+  const fallbackRate = await getUsdToCdfRate();
+  let stakes = 0;
+  let payouts = 0;
+  for (const r of rows) {
+    const rate = r.currency === "CDF" ? (parseFloat(String(r.exchangeRate ?? "")) || fallbackRate) : 1;
+    const stake = parseFloat(r.stake) || 0;
+    if (r.status !== "void") stakes += stake / rate;
+    if (r.status === "won") payouts += (parseFloat(r.potentialWin) || 0) / rate;
+    if (r.status === "cashed_out") payouts += (parseFloat(r.cashOutAmount ?? "0") || 0) / rate;
+  }
   return Math.max(0, stakes - payouts);
 }
 
@@ -93,11 +113,13 @@ export async function checkDepositLimits(userId: number, amount: number, currenc
   return null;
 }
 
-export async function checkBetLimits(userId: number, stake: number): Promise<string | null> {
+export async function checkBetLimits(userId: number, stake: number, currency: "USD" | "CDF" = "USD"): Promise<string | null> {
   const [u] = await db.select().from(usersTable).where(eq(usersTable.id, userId)).limit(1);
   if (!u) return "User not found";
   const block = rgBlockReason(u as any);
   if (block) return block;
+  const rate = await getUsdToCdfRate();
+  const stakeUsd = currency === "CDF" ? stake / rate : stake;
   const stakeChecks: Array<[string | null | undefined, number, string]> = [
     [u.stakeLimitDaily, 1, "daily stake limit"],
     [u.stakeLimitWeekly, 7, "weekly stake limit"],
@@ -107,8 +129,8 @@ export async function checkBetLimits(userId: number, stake: number): Promise<str
     if (!limit) continue;
     const lim = parseFloat(limit);
     if (!Number.isFinite(lim) || lim <= 0) continue;
-    const used = await sumStakes(userId, sinceDays(days));
-    if (used + stake > lim) return `This bet exceeds your ${label} (${lim.toFixed(2)}). Used: ${used.toFixed(2)}.`;
+    const used = await sumStakesUsd(userId, sinceDays(days));
+    if (used + stakeUsd > lim) return `This bet exceeds your ${label} (${lim.toFixed(2)} USD). Used: ${used.toFixed(2)} USD.`;
   }
   const lossChecks: Array<[string | null | undefined, number, string]> = [
     [u.lossLimitDaily, 1, "daily loss limit"],
@@ -119,8 +141,8 @@ export async function checkBetLimits(userId: number, stake: number): Promise<str
     if (!limit) continue;
     const lim = parseFloat(limit);
     if (!Number.isFinite(lim) || lim <= 0) continue;
-    const used = await sumNetLoss(userId, sinceDays(days));
-    if (used + stake > lim) return `This bet may exceed your ${label} (${lim.toFixed(2)}). Current net loss: ${used.toFixed(2)}.`;
+    const used = await sumNetLossUsd(userId, sinceDays(days));
+    if (used + stakeUsd > lim) return `This bet may exceed your ${label} (${lim.toFixed(2)} USD). Current net loss: ${used.toFixed(2)} USD.`;
   }
   return null;
 }

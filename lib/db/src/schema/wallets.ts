@@ -1,4 +1,4 @@
-import { pgTable, serial, integer, numeric, timestamp, text, pgEnum, boolean, varchar } from "drizzle-orm/pg-core";
+import { pgTable, serial, integer, numeric, timestamp, text, pgEnum, boolean, varchar, uniqueIndex } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { usersTable } from "./users";
@@ -23,12 +23,15 @@ export const walletsTable = pgTable("wallets", {
   currency: varchar("currency", { length: 3 }).notNull().default("USD"),
   bonusBalance: numeric("bonus_balance", { precision: 15, scale: 2 }).notNull().default("0.00"),
   bonusRolloverRemaining: numeric("bonus_rollover_remaining", { precision: 15, scale: 2 }).notNull().default("0.00"),
-});
+}, (t) => [
+  uniqueIndex("wallets_user_currency_unique").on(t.userId, t.currency),
+]);
 
 export const transactionsTable = pgTable("transactions", {
   id: serial("id").primaryKey(),
   walletId: integer("wallet_id").notNull().references(() => walletsTable.id, { onDelete: "cascade" }),
   amount: numeric("amount", { precision: 15, scale: 2 }).notNull(),
+  currency: varchar("currency", { length: 3 }).notNull().default("USD"),
   type: transactionTypeEnum("type").notNull(),
   description: text("description").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -38,6 +41,7 @@ export const vouchersTable = pgTable("vouchers", {
   id: serial("id").primaryKey(),
   code: text("code").notNull().unique(),
   value: numeric("value", { precision: 10, scale: 2 }).notNull(),
+  currency: varchar("currency", { length: 3 }).notNull().default("USD"),
   isRedeemed: boolean("is_redeemed").notNull().default(false),
   redeemedBy: integer("redeemed_by").references(() => usersTable.id, { onDelete: "set null" }),
   redeemedAt: timestamp("redeemed_at", { withTimezone: true }),

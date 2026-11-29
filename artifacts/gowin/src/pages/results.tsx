@@ -4,7 +4,7 @@ import type { ListFixturesParams } from "@workspace/api-client-react";
 import { fmtUTCTime, utcDateLabel } from "@/lib/formatUTC";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
 import { Seo } from "@/components/Seo";
-import { CalendarDays, CheckCircle2, Shield, Globe, Radio, ChevronDown, Trophy } from "lucide-react";
+import { CheckCircle2, Shield, Globe, ChevronDown, Trophy } from "lucide-react";
 import { resolveLeagueLogoUrl } from "@/lib/leagueLogoOverrides";
 import { resolveCountryFlagUrl } from "@/lib/countryFlags";
 
@@ -24,16 +24,12 @@ function isUEFALeague(name: string) { return UEFA_MATCHERS.some((t) => t(name));
 function uefaOrder(name: string) { const i = UEFA_MATCHERS.findIndex((t) => t(name)); return i === -1 ? 99 : i; }
 function isInternational(c: string | null | undefined) { return !c || c === "World" || c === "International"; }
 
-// ── Sport metadata ─────────────────────────────────────────────────────────────
-
 const SPORT_META: Record<string, { icon: string; useFootballGrouping: boolean }> = {
   Football:   { icon: "⚽", useFootballGrouping: true },
   Basketball: { icon: "🏀", useFootballGrouping: false },
   Tennis:     { icon: "🎾", useFootballGrouping: false },
   Cricket:    { icon: "🏏", useFootballGrouping: false },
 };
-
-// ── Small UI helpers ───────────────────────────────────────────────────────────
 
 function Logo({ src, alt, size = 24 }: { src: string | null | undefined; alt: string; size?: number }) {
   const [failed, setFailed] = useState(false);
@@ -50,8 +46,6 @@ function FlagImg({ src, alt }: { src: string | null | undefined; alt: string }) 
   if (!src || failed) return <Globe className="w-3.5 h-3.5 text-muted-foreground shrink-0" />;
   return <img src={src} alt={alt} width={16} height={11} className="object-cover rounded-sm shrink-0 w-4" style={{ height: 11 }} onError={() => setFailed(true)} />;
 }
-
-// ── Result / Live cards ────────────────────────────────────────────────────────
 
 function ResultCard({ fixture }: { fixture: any }) {
   const hasScore = fixture.scoreHome !== null && fixture.scoreAway !== null;
@@ -90,42 +84,6 @@ function ResultCard({ fixture }: { fixture: any }) {
   );
 }
 
-function LiveCard({ fixture }: { fixture: any }) {
-  const homeScore = fixture.scoreHome ?? 0;
-  const awayScore = fixture.scoreAway ?? 0;
-  const homeLeading = homeScore > awayScore;
-  const awayLeading = awayScore > homeScore;
-  return (
-    <div className="flex items-center gap-1.5 px-2.5 py-1.5 md:px-3 md:py-2 rounded-lg border border-red-500/30 bg-card">
-      <div className="flex items-center gap-1 md:gap-1.5 flex-1 min-w-0">
-        <Logo src={fixture.homeTeam?.logo} alt={fixture.homeTeam?.name ?? ""} size={16} />
-        <span className={`text-[11px] md:text-xs font-semibold leading-tight line-clamp-2 ${homeLeading ? "text-foreground" : "text-muted-foreground"}`}>
-          {fixture.homeTeam?.name}
-        </span>
-      </div>
-      <div className="shrink-0 flex items-center gap-0.5 md:gap-1 px-1 md:px-1.5">
-        <span className={`text-xs md:text-sm font-black tabular-nums w-3.5 md:w-4 text-center ${homeLeading ? "text-foreground" : "text-muted-foreground"}`}>{homeScore}</span>
-        <span className="text-muted-foreground text-[10px]">:</span>
-        <span className={`text-xs md:text-sm font-black tabular-nums w-3.5 md:w-4 text-center ${awayLeading ? "text-foreground" : "text-muted-foreground"}`}>{awayScore}</span>
-      </div>
-      <div className="flex items-center gap-1 md:gap-1.5 flex-1 min-w-0 justify-end">
-        <span className={`text-[11px] md:text-xs font-semibold leading-tight line-clamp-2 text-right ${awayLeading ? "text-foreground" : "text-muted-foreground"}`}>
-          {fixture.awayTeam?.name}
-        </span>
-        <Logo src={fixture.awayTeam?.logo} alt={fixture.awayTeam?.name ?? ""} size={16} />
-      </div>
-      <div className="shrink-0 pl-1 border-l border-border/50 ml-0.5 md:ml-1">
-        <span className="flex items-center gap-0.5 md:gap-1 text-[9px] font-bold text-red-500 bg-red-500/10 px-1 md:px-1.5 py-px rounded-full">
-          <span className="w-1 h-1 rounded-full bg-red-500 animate-pulse" />
-          {fixture.matchMinute ? fixture.matchMinute : "LIVE"}
-        </span>
-      </div>
-    </div>
-  );
-}
-
-// ── Grouping logic ─────────────────────────────────────────────────────────────
-
 type LeagueGroup = {
   leagueId: number;
   leagueName: string;
@@ -163,8 +121,6 @@ function groupByCountryLeague(fixtures: any[], useFootballGrouping: boolean): Co
   const all = Array.from(leagueMap.values());
 
   if (!useFootballGrouping) {
-    // For non-football sports: group all leagues under one "International" bucket
-    // (since countryName tends to be category names, not real countries)
     const byCategory = new Map<string, CountryGroup>();
     for (const l of all) {
       const cat = l.countryName ?? "International";
@@ -177,9 +133,8 @@ function groupByCountryLeague(fixtures: any[], useFootballGrouping: boolean): Co
     return [...byCategory.values()].sort((a, b) => a.countryName.localeCompare(b.countryName));
   }
 
-  // Football grouping: UEFA first, then international, then by country
-  const uefaLeagues    = all.filter((l) => isUEFALeague(l.leagueName));
-  const intlLeagues    = all.filter((l) => !isUEFALeague(l.leagueName) && isInternational(l.countryName));
+  const uefaLeagues = all.filter((l) => isUEFALeague(l.leagueName));
+  const intlLeagues = all.filter((l) => !isUEFALeague(l.leagueName) && isInternational(l.countryName));
   const countryLeagues = all.filter((l) => !isUEFALeague(l.leagueName) && !isInternational(l.countryName));
 
   uefaLeagues.sort((a, b) => uefaOrder(a.leagueName) - uefaOrder(b.leagueName));
@@ -201,13 +156,11 @@ function groupByCountryLeague(fixtures: any[], useFootballGrouping: boolean): Co
   });
 
   const result: CountryGroup[] = [];
-  if (uefaLeagues.length > 0)  result.push({ countryName: "UEFA Competitions", countryLogo: null, isUEFA: true, leagues: uefaLeagues });
-  if (intlLeagues.length > 0)  result.push({ countryName: "International", countryLogo: null, isInternational: true, leagues: intlLeagues });
+  if (uefaLeagues.length > 0) result.push({ countryName: "UEFA Competitions", countryLogo: null, isUEFA: true, leagues: uefaLeagues });
+  if (intlLeagues.length > 0) result.push({ countryName: "International", countryLogo: null, isInternational: true, leagues: intlLeagues });
   result.push(...sortedCountries);
   return result;
 }
-
-// ── Sport tab selector ─────────────────────────────────────────────────────────
 
 function SportTabs({
   sports,
@@ -246,8 +199,6 @@ function SportTabs({
   );
 }
 
-// ── League block ───────────────────────────────────────────────────────────────
-
 function LeagueBlock({
   league,
   renderCard,
@@ -284,8 +235,6 @@ function LeagueBlock({
     </div>
   );
 }
-
-// ── Country section ───────────────────────────────────────────────────────────
 
 function CountrySection({
   country,
@@ -337,8 +286,6 @@ function CountrySection({
   );
 }
 
-// ── Sport-separated fixture view ──────────────────────────────────────────────
-
 function SportFixtureView({
   fixtures,
   renderCard,
@@ -346,7 +293,6 @@ function SportFixtureView({
   fixtures: any[];
   renderCard: (f: any) => React.ReactNode;
 }) {
-  // Compute available sports — Football always first, rest sorted by count desc
   const sportCounts = new Map<string, number>();
   for (const f of fixtures) {
     const name = f.league?.sport?.name ?? f.sportName ?? "Football";
@@ -364,7 +310,6 @@ function SportFixtureView({
     sportCounts.has("Football") ? "Football" : (sports[0]?.name ?? "Football")
   );
 
-  // Reset selection when available sports change — prefer Football
   useEffect(() => {
     if (sports.length > 0 && !sports.find((s) => s.name === selectedSport)) {
       const preferred = sports.find((s) => s.name === "Football") ?? sports[0];
@@ -379,7 +324,6 @@ function SportFixtureView({
   return (
     <div className="space-y-4">
       <SportTabs sports={sports} selected={selectedSport} onSelect={setSelectedSport} />
-
       {countryGroups.length === 0 ? null : (
         <div className="space-y-3">
           {countryGroups.map((cg) => (
@@ -396,68 +340,14 @@ function SportFixtureView({
   );
 }
 
-// ── Live section ───────────────────────────────────────────────────────────────
-
-function LiveSection() {
-  const { t } = useSiteSettings();
-  const [lastUpdated, setLastUpdated] = useState(() => new Date());
-
-  const { data, isLoading, dataUpdatedAt } = useListFixtures(
-    { status: "live", limit: 200 } as any,
-    { query: { queryKey: ["fixtures", "live"], refetchInterval: 15 * 1000, placeholderData: (prev: any) => prev } },
-  );
-
-  useEffect(() => {
-    if (dataUpdatedAt) setLastUpdated(new Date(dataUpdatedAt));
-  }, [dataUpdatedAt]);
-
-  const fixtures = data?.fixtures ?? [];
-  const timeStr = lastUpdated.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-
-  return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">
-          {isLoading ? t("results.loading") : `${fixtures.length} ${t("results.matches_in_play")}`}
-        </p>
-        <div className="text-right">
-          <p className="text-xs font-mono text-muted-foreground">{timeStr}</p>
-          <p className="text-[10px] text-muted-foreground">{t("results.auto_refresh")}</p>
-        </div>
-      </div>
-
-      {isLoading ? (
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-          {[...Array(4)].map((_, i) => <div key={i} className="h-32 rounded-xl bg-accent/20 animate-pulse" />)}
-        </div>
-      ) : fixtures.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-24 text-center">
-          <div className="w-16 h-16 rounded-full bg-accent/30 flex items-center justify-center mb-4">
-            <Radio className="w-8 h-8 text-muted-foreground/40" />
-          </div>
-          <p className="font-bold text-lg mb-1">{t("results.no_live")}</p>
-          <p className="text-sm text-muted-foreground">{t("results.no_live_desc")}</p>
-        </div>
-      ) : (
-        <SportFixtureView
-          fixtures={fixtures}
-          renderCard={(f) => <LiveCard key={f.id} fixture={f} />}
-        />
-      )}
-    </div>
-  );
-}
-
-// ── Finished section ──────────────────────────────────────────────────────────
-
 function FinishedSection() {
   const { t } = useSiteSettings();
   const [selectedDaysAgo, setSelectedDaysAgo] = useState(0);
 
   const DAY_TABS = [
-    { label: t("results.today"),     daysAgo: 0 },
+    { label: t("results.today"), daysAgo: 0 },
     { label: t("results.yesterday"), daysAgo: 1 },
-    { label: t("results.2days"),     daysAgo: 2 },
+    { label: t("results.2days"), daysAgo: 2 },
   ];
 
   const dateStr = new Date(Date.now() - selectedDaysAgo * 86_400_000).toISOString().slice(0, 10);
@@ -506,23 +396,12 @@ function FinishedSection() {
   );
 }
 
-// ── Page ───────────────────────────────────────────────────────────────────────
-
-type Tab = "live" | "finished";
-
 export default function ResultsPage() {
   const { t } = useSiteSettings();
-  const [activeTab, setActiveTab] = useState<Tab>("finished");
-
-  const { data: liveData } = useListFixtures(
-    { status: "live", limit: 1 } as any,
-    { query: { queryKey: ["fixtures", "live-count-results"] } },
-  );
-  const liveCount = liveData?.total ?? 0;
 
   return (
     <div className="space-y-6">
-      <Seo title="Résultats sportifs | GoWin RDC" description="Consultez les résultats des matchs terminés et en direct sur GoWin RDC." canonical="https://gowinrdc.com/results" />
+      <Seo title="Résultats sportifs | GoWin RDC" description="Consultez les résultats des matchs terminés sur GoWin RDC." canonical="https://gowinrdc.com/results" />
       <div>
         <h1 className="text-2xl font-black tracking-tight flex items-center gap-2">
           <CheckCircle2 className="w-6 h-6 text-primary" />
@@ -530,34 +409,7 @@ export default function ResultsPage() {
         </h1>
         <p className="text-sm text-muted-foreground mt-0.5">{t("results.desc")}</p>
       </div>
-
-      <div className="flex gap-0 border-b border-border">
-        <button onClick={() => setActiveTab("finished")}
-          className={`flex items-center gap-2 px-5 py-2.5 text-sm font-semibold border-b-2 -mb-px transition-colors ${
-            activeTab === "finished"
-              ? "border-primary text-primary"
-              : "border-transparent text-muted-foreground hover:text-foreground"
-          }`}>
-          <CheckCircle2 className="w-3.5 h-3.5" />
-          {t("results.finished")}
-        </button>
-        <button onClick={() => setActiveTab("live")}
-          className={`flex items-center gap-2 px-5 py-2.5 text-sm font-semibold border-b-2 -mb-px transition-colors ${
-            activeTab === "live"
-              ? "border-red-500 text-red-500"
-              : "border-transparent text-muted-foreground hover:text-foreground"
-          }`}>
-          <Radio className="w-3.5 h-3.5" />
-          {t("results.live")}
-          {liveCount > 0 && (
-            <span className="text-[10px] font-bold bg-red-500 text-white px-1.5 py-0.5 rounded-full leading-none">
-              {liveCount}
-            </span>
-          )}
-        </button>
-      </div>
-
-      {activeTab === "live" ? <LiveSection /> : <FinishedSection />}
+      <FinishedSection />
     </div>
   );
 }

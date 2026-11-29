@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import api from "../../lib/api";
 import { useSiteSettings } from "../../contexts/SiteSettingsContext";
 import { Ticket, RefreshCw, ChevronDown } from "lucide-react";
+import { friendlyError } from "@/lib/friendlyError";
 
 interface Voucher {
   id: number;
@@ -54,7 +55,7 @@ export default function BranchVouchersPage() {
       setError("");
       toast({ title: "Vouchers allocated", description: `${data.allocated} voucher(s) allocated to agent.`, variant: "success" });
     },
-    onError: (e: any) => setError(e.response?.data?.error ?? e.message ?? "Failed to allocate"),
+    onError: (e: any) => setError(e.response?.data?.error ?? friendlyError(e) ?? "Failed to allocate"),
   });
 
   const vouchers: Voucher[] = vData?.vouchers ?? [];

@@ -1,8 +1,9 @@
-import { pgTable, serial, integer, numeric, text, timestamp, pgEnum, jsonb, boolean } from "drizzle-orm/pg-core";
+import { pgTable, serial, integer, numeric, text, timestamp, pgEnum, jsonb, boolean, varchar } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { usersTable } from "./users";
 import { fixturesTable } from "./sports";
+import { walletsTable } from "./wallets";
 
 export const betStatusEnum = pgEnum("bet_status", ["pending", "won", "lost", "void", "cashed_out"]);
 
@@ -10,6 +11,8 @@ export const betsTable = pgTable("bets", {
   id: serial("id").primaryKey(),
   code: text("code").unique(),
   userId: integer("user_id").notNull().references(() => usersTable.id, { onDelete: "cascade" }),
+  walletId: integer("wallet_id").references(() => walletsTable.id, { onDelete: "set null" }),
+  currency: varchar("currency", { length: 3 }).notNull().default("USD"),
   stake: numeric("stake", { precision: 15, scale: 2 }).notNull(),
   totalOdds: numeric("total_odds", { precision: 10, scale: 4 }).notNull(),
   potentialWin: numeric("potential_win", { precision: 15, scale: 2 }).notNull(),

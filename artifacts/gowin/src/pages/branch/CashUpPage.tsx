@@ -5,6 +5,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
 import { DollarSign, Users, Plus, CheckCircle2, AlertTriangle, Clock, ChevronDown, ChevronUp, RefreshCw, X } from "lucide-react";
 import { format } from "date-fns";
+import { friendlyError } from "@/lib/friendlyError";
 
 interface FloatAllocation {
   id: number; agentId: number; agentUsername: string; agentName: string | null;
@@ -111,7 +112,7 @@ export default function CashUpPage() {
       setAllocForm({ agentId: "", amount: "", shiftLabel: "Day", notes: "" });
       setShowAllocate(false);
     } catch (err: any) {
-      toast({ title: "Failed", description: err.message, variant: "destructive" });
+      toast({ title: friendlyError("Failed"), description: friendlyError(err), variant: "destructive" });
     } finally { setAllocating(false); }
   };
 
@@ -124,7 +125,7 @@ export default function CashUpPage() {
       const data = await apiFetch(`/api/branch/floats/${id}/preview`, "GET", null, token);
       setCashUpPreview(data);
     } catch (err: any) {
-      toast({ title: "Preview failed", description: err.message, variant: "destructive" });
+      toast({ title: "Preview failed", description: friendlyError(err), variant: "destructive" });
       setCashUpId(null);
     } finally { setLoadingPreview(false); }
   };
@@ -144,7 +145,7 @@ export default function CashUpPage() {
       setCashUpId(null);
       setCashUpPreview(null);
     } catch (err: any) {
-      toast({ title: "Cash up failed", description: err.message, variant: "destructive" });
+      toast({ title: "Cash up failed", description: friendlyError(err), variant: "destructive" });
     } finally { setSubmitting(false); }
   };
 

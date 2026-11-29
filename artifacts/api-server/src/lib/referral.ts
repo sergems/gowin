@@ -1,6 +1,7 @@
 import { randomInt } from "crypto";
 import { db, settingsTable, usersTable, walletsTable, transactionsTable, referralRewardsTable } from "@workspace/db";
 import { eq, and, count, sql } from "drizzle-orm";
+import { getUsdToCdfRate } from "./exchangeRate";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -82,6 +83,7 @@ export async function creditBonusWallet(
   amount: number,
   description: string,
   rolloverMultiplier: number,
+  currency: "USD" | "CDF" = "USD",
 ): Promise<void> {
   const rolloverRequired = amount * rolloverMultiplier;
 
@@ -92,14 +94,15 @@ export async function creditBonusWallet(
       bonusBalance: sql`${walletsTable.bonusBalance} + ${amount.toFixed(2)}::numeric`,
       bonusRolloverRemaining: sql`${walletsTable.bonusRolloverRemaining} + ${rolloverRequired.toFixed(2)}::numeric`,
     })
-    .where(eq(walletsTable.userId, userId))
-    .returning({ id: walletsTable.id });
+    .where(and(eq(walletsTable.userId, userId), eq(walletsTable.currency, currency)))
+    .returning({ id: walletsTable.id, currency: walletsTable.currency });
 
-  if (updated.length === 0) throw new Error(`Wallet not found for user ${userId}`);
+  if (updated.length === 0) throw new Error(`Wallet not found for user ${userId} (${currency})`);
 
   await db.insert(transactionsTable).values({
     walletId: updated[0].id,
     amount: amount.toFixed(2),
+    currency,
     type: "bonus_credit",
     description,
   });
@@ -118,7 +121,8 @@ export async function creditBonusWallet(
  */
 export async function processReferralReward(
   referredUserId: number,
-  depositAmountUsd: number,
+  depositAmount: number,
+  currency: "USD" | "CDF" = "USD",
 ): Promise<void> {
   const config = await getReferralConfig();
   if (!config.enabled) return;
@@ -147,18 +151,20 @@ export async function processReferralReward(
   const depositNumber = Number(total) + 1;
   if (depositNumber > config.maxReferralDeposits) return; // limit reached
 
-  const rewardAmount = parseFloat((depositAmountUsd * (config.referrerRewardPercent / 100)).toFixed(2));
+  // Referral config/rewards are USD-only. Convert CDF deposits to USD for reward calculation.
+  const rate = await getUsdToCdfRate();
+  const depositUsd = currency === "CDF" ? depositAmount / rate : depositAmount;
+  const rewardAmount = parseFloat((depositUsd * (config.referrerRewardPercent / 100)).toFixed(2));
   if (rewardAmount <= 0) return;
 
   // Insert reward record with ON CONFLICT DO NOTHING (unique constraint guards against duplicates).
-  // rawQuery because drizzle's insert().onConflictDoNothing() can check affected rows.
   const inserted = await db
     .insert(referralRewardsTable)
     .values({
       referrerId,
       referredUserId,
       depositNumber,
-      depositAmount: depositAmountUsd.toFixed(2),
+      depositAmount: depositUsd.toFixed(2),
       rewardAmount: rewardAmount.toFixed(2),
       status: "credited",
     })
@@ -171,7 +177,8 @@ export async function processReferralReward(
   await creditBonusWallet(
     referrerId,
     rewardAmount,
-    `Referral reward: ${config.referrerRewardPercent}% of deposit #${depositNumber} from referred user`,
+    `Referral reward: ${config.referrerRewardPercent}% of deposit #${depositNumber} from referred user (USD)`,
     config.rolloverMultiplier,
+    "USD",
   );
 }

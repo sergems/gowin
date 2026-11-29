@@ -3,6 +3,7 @@ import { db, vouchersTable, walletsTable, transactionsTable, usersTable, branche
 import { eq, desc, and, isNull, count, sql } from "drizzle-orm";
 import { requireAuth, requireAdmin, requireAdminOrManager, requireBranchAdmin, type AuthRequest } from "../middlewares/auth";
 import { randomBytes } from "crypto";
+import { getOrCreateUserWallet, normalizeCurrency } from "../lib/wallets";
 
 const router = Router();
 
@@ -148,11 +149,8 @@ router.post("/wallet/redeem-voucher", requireAuth, async (req: AuthRequest, res)
     return;
   }
 
-  const [wallet] = await db.select().from(walletsTable).where(eq(walletsTable.userId, req.userId!)).limit(1);
-  if (!wallet) {
-    res.status(404).json({ error: "Wallet not found" });
-    return;
-  }
+  const currency = normalizeCurrency((voucher as any).currency, "USD");
+  const wallet = await getOrCreateUserWallet(req.userId!, currency);
 
   const value = parseFloat(voucher.value);
 
@@ -166,15 +164,18 @@ router.post("/wallet/redeem-voucher", requireAuth, async (req: AuthRequest, res)
       .returning();
     if (!claimed) return;
 
+    const [txWallet] = await tx.select().from(walletsTable).where(and(eq(walletsTable.userId, req.userId!), eq(walletsTable.currency, currency))).limit(1);
+    const targetWallet = txWallet ?? wallet;
     const [updatedWallet] = await tx
       .update(walletsTable)
       .set({ balance: sql`${walletsTable.balance} + ${claimed.value}` })
-      .where(eq(walletsTable.id, wallet.id))
+      .where(eq(walletsTable.id, targetWallet.id))
       .returning();
     result.newBalance = updatedWallet.balance;
     await tx.insert(transactionsTable).values({
-      walletId: wallet.id,
+      walletId: targetWallet.id,
       amount: claimed.value,
+      currency,
       type: "voucher_redeem",
       description: `Voucher redeemed: ${code}`,
     });

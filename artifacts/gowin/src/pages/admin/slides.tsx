@@ -11,6 +11,7 @@ import {
   AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Trash2, Upload, Eye, EyeOff, ImageIcon } from "lucide-react";
+import { friendlyError } from "@/lib/friendlyError";
 
 interface Slide {
   id: number;
@@ -56,7 +57,7 @@ export default function AdminSlides() {
       setPendingDeleteId(null);
     },
     onError: (e: any) => {
-      toast({ title: "Error", description: e.message, variant: "destructive" });
+      toast({ title: friendlyError("Error"), description: friendlyError(e), variant: "destructive" });
       setPendingDeleteId(null);
     },
   });
@@ -78,7 +79,7 @@ export default function AdminSlides() {
       qc.invalidateQueries({ queryKey: ["slides"] });
     },
     onError: (e: any) =>
-      toast({ title: "Error", description: e.message, variant: "destructive" }),
+      toast({ title: friendlyError("Error"), description: friendlyError(e), variant: "destructive" }),
   });
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -114,7 +115,7 @@ export default function AdminSlides() {
       } catch (err: any) {
         toast({
           title: `Failed to upload ${file.name}`,
-          description: err.message,
+          description: friendlyError(err),
           variant: "destructive",
         });
       }

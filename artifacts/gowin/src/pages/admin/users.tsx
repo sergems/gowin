@@ -14,7 +14,8 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
 import { format } from "date-fns";
-import { Pencil, Ban, CheckCircle2, KeyRound, Copy, Check, Search, X as XIcon, Building2 } from "lucide-react";
+import { Pencil, Ban, CheckCircle2, KeyRound, Copy, Check, Search, X as XIcon, Building2, Trash2 } from "lucide-react";
+import { friendlyError } from "@/lib/friendlyError";
 
 const ROLE_LABELS: Record<string, { label: string; color: string }> = {
   admin:        { label: "Admin",         color: "bg-primary text-primary-foreground" },
@@ -77,8 +78,7 @@ const ROLE_TABS = [
 type RoleTab = typeof ROLE_TABS[number]["key"];
 
 export default function AdminUsers() {
-  const { formatCurrency, parseAmount, currency, t } = useSiteSettings();
-  const isForeignCurrency = currency !== "USD";
+  const { formatCurrency, formatMoney, t } = useSiteSettings();
   const [activeTab, setActiveTab] = useState<RoleTab>("all");
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
@@ -118,6 +118,7 @@ export default function AdminUsers() {
   const [selectedUser, setSelectedUser] = useState<AdminUser | null>(null);
   const [amount, setAmount] = useState("");
   const [description, setDescription] = useState("");
+  const [adjustCurrency, setAdjustCurrency] = useState<"USD" | "CDF">("USD");
   const [actionType, setActionType] = useState<"credit" | "debit" | null>(null);
   const [isWalletDialogOpen, setIsWalletDialogOpen] = useState(false);
 
@@ -137,6 +138,8 @@ export default function AdminUsers() {
   const [copied, setCopied] = useState(false);
 
   const [disableLoadingId, setDisableLoadingId] = useState<number | null>(null);
+  const [deleteLoadingId, setDeleteLoadingId] = useState<number | null>(null);
+  const canDeleteUsers = String((currentUser as any)?.email ?? "").toLowerCase() === "admin@gowinrdc.com";
 
   const allUsers: AdminUser[] = (data as any)?.users || [];
   const users = allUsers; // role filtering happens server-side
@@ -144,17 +147,15 @@ export default function AdminUsers() {
   const totalPages = Math.max(1, Math.ceil(totalUsers / limit));
 
   const openWalletDialog = (user: AdminUser, type: "credit" | "debit") => {
-    setSelectedUser(user); setActionType(type); setIsWalletDialogOpen(true);
+    setSelectedUser(user); setActionType(type); setAdjustCurrency("USD"); setIsWalletDialogOpen(true);
   };
-  const resetWalletForm = () => { setAmount(""); setDescription(""); setSelectedUser(null); setActionType(null); };
+  const resetWalletForm = () => { setAmount(""); setDescription(""); setAdjustCurrency("USD"); setSelectedUser(null); setActionType(null); };
 
   const handleWalletAction = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedUser || !actionType || !amount) return;
     try {
-      // The amount is typed in the site's active display currency; convert to USD
-      // (wallet balances are always stored/processed in USD) before sending it.
-      const payload = { userId: selectedUser.id, amount: parseAmount(parseFloat(amount) || 0), description: description || `Admin ${actionType}` };
+      const payload = { userId: selectedUser.id, amount: parseFloat(amount) || 0, currency: adjustCurrency, description: description || `Admin ${actionType}` } as any;
       if (actionType === "credit") await creditMutation.mutateAsync({ data: payload });
       else await debitMutation.mutateAsync({ data: payload });
       toast({ title: t("admin.users.success"), description: `Successfully ${actionType}ed wallet.` });
@@ -162,7 +163,7 @@ export default function AdminUsers() {
       setIsWalletDialogOpen(false);
       resetWalletForm();
     } catch (err: any) {
-      toast({ title: t("admin.users.action_failed"), description: err.message, variant: "destructive" });
+      toast({ title: t("admin.users.action_failed"), description: friendlyError(err), variant: "destructive" });
     }
   };
 
@@ -177,9 +178,29 @@ export default function AdminUsers() {
       });
       queryClient.invalidateQueries({ queryKey: getListUsersQueryKey() });
     } catch (err: any) {
-      toast({ title: "Failed", description: err.message, variant: "destructive" });
+      toast({ title: friendlyError("Failed"), description: friendlyError(err), variant: "destructive" });
     } finally {
       setDisableLoadingId(null);
+    }
+  };
+
+  const handleDeleteUser = async (user: AdminUser) => {
+    const ok = window.confirm(`Delete user "${user.username}" (${user.email}) permanently? This action cannot be undone.`);
+    if (!ok) return;
+    setDeleteLoadingId(user.id);
+    try {
+      const res = await fetch(`/api/users/${user.id}`, {
+        method: "DELETE",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Failed to delete user");
+      toast({ title: "User deleted", description: `${user.username} has been permanently deleted.` });
+      queryClient.invalidateQueries({ queryKey: getListUsersQueryKey() });
+    } catch (err: any) {
+      toast({ title: friendlyError("Failed"), description: friendlyError(err), variant: "destructive" });
+    } finally {
+      setDeleteLoadingId(null);
     }
   };
 
@@ -257,7 +278,7 @@ export default function AdminUsers() {
       queryClient.invalidateQueries({ queryKey: getListUsersQueryKey() });
       setIsEditDialogOpen(false);
     } catch (err: any) {
-      toast({ title: t("admin.users.update_failed"), description: err.message, variant: "destructive" });
+      toast({ title: t("admin.users.update_failed"), description: friendlyError(err), variant: "destructive" });
     } finally {
       setEditLoading(false);
     }
@@ -275,7 +296,7 @@ export default function AdminUsers() {
       setResetResult(result);
       queryClient.invalidateQueries({ queryKey: getListUsersQueryKey() });
     } catch (err: any) {
-      toast({ title: t("admin.users.reset_failed"), description: err.message, variant: "destructive" });
+      toast({ title: t("admin.users.reset_failed"), description: friendlyError(err), variant: "destructive" });
     } finally {
       setResetLoading(false);
     }
@@ -404,7 +425,12 @@ export default function AdminUsers() {
                         {format(new Date(user.createdAt), "MMM d, yyyy")}
                       </TableCell>
                       <TableCell className="text-right font-bold text-sm">
-                        {formatCurrency(user.wallet?.balance ?? 0)}
+                        {(() => {
+                          const wallets = Array.isArray((user as any).wallets) ? (user as any).wallets : (user.wallet ? [user.wallet] : []);
+                          const usd = wallets.find((w: any) => w.currency === "USD") ?? user.wallet;
+                          const cdf = wallets.find((w: any) => w.currency === "CDF");
+                          return <div className="space-y-0.5"><div>{formatMoney(usd?.balance ?? 0, "USD")}</div><div className="text-xs text-muted-foreground">{formatMoney(cdf?.balance ?? 0, "CDF")}</div></div>;
+                        })()}
                       </TableCell>
                       <TableCell className="text-right">
                         <div className="flex items-center justify-end gap-1">
@@ -426,6 +452,19 @@ export default function AdminUsers() {
                               <span className="w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin" />
                             ) : user.disabled ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Ban className="w-3.5 h-3.5" />}
                           </Button>
+                          {canDeleteUsers && !isSelf && (
+                            <Button
+                              variant="ghost" size="icon"
+                              className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
+                              onClick={() => handleDeleteUser(user)}
+                              disabled={deleteLoadingId === user.id}
+                              title="Delete user permanently"
+                            >
+                              {deleteLoadingId === user.id ? (
+                                <span className="w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                              ) : <Trash2 className="w-3.5 h-3.5" />}
+                            </Button>
+                          )}
                           <Button variant="outline" size="sm" className="h-7 text-xs px-2 text-green-600 border-green-600/40 hover:bg-green-600/10"
                             onClick={() => openWalletDialog(user, "credit")}>{t("admin.users.credit")}</Button>
                           <Button variant="outline" size="sm" className="h-7 text-xs px-2 text-destructive border-destructive/40 hover:bg-destructive/10"
@@ -650,18 +689,24 @@ export default function AdminUsers() {
           </DialogHeader>
           {selectedUser && (
             <form onSubmit={handleWalletAction} className="space-y-4 pt-4">
-              <div className="p-3 bg-accent/20 rounded-md border border-border mb-4">
-                <div className="text-sm text-muted-foreground mb-1">{t("clerk.user_label")}: <span className="font-bold text-foreground">{selectedUser.username}</span></div>
-                <div className="text-sm text-muted-foreground">{t("admin.users.current_balance")} <span className="font-bold text-foreground">{formatCurrency(selectedUser.wallet?.balance ?? 0)}</span></div>
+              <div className="p-3 bg-accent/20 rounded-md border border-border mb-4 space-y-2">
+                <div className="text-sm text-muted-foreground">{t("clerk.user_label")}: <span className="font-bold text-foreground">{selectedUser.username}</span></div>
+                <div className="flex gap-2">
+                  {(["USD","CDF"] as const).map((c) => {
+                    const wallets = Array.isArray((selectedUser as any).wallets) ? (selectedUser as any).wallets : (selectedUser.wallet ? [selectedUser.wallet] : []);
+                    const w = wallets.find((x: any) => x.currency === c) ?? (c === "USD" ? selectedUser.wallet : null);
+                    return (
+                      <button key={c} type="button" onClick={() => setAdjustCurrency(c)} className={`flex-1 rounded-md border px-2 py-1.5 text-left text-xs ${adjustCurrency === c ? "border-primary bg-primary/10" : "border-border"}`}>
+                        <div className="font-semibold">{c}</div>
+                        <div className="text-muted-foreground">{formatMoney(w?.balance ?? 0, c)}</div>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
               <div className="space-y-2">
-                <Label>{t("common.amount")} ({currency})</Label>
-                <Input type="number" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} required />
-                {isForeignCurrency && parseFloat(amount) > 0 && (
-                  <p className="text-[11px] text-muted-foreground text-right">
-                    ≈ ${parseAmount(parseFloat(amount)).toFixed(2)} USD
-                  </p>
-                )}
+                <Label>{t("common.amount")} ({adjustCurrency})</Label>
+                <Input type="number" min="0.01" step={adjustCurrency === "CDF" ? "1" : "0.01"} value={amount} onChange={(e) => setAmount(e.target.value)} required />
               </div>
               <div className="space-y-2">
                 <Label>{t("admin.users.description_optional")}</Label>

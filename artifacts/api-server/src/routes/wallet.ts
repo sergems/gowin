@@ -1,20 +1,22 @@
 import { Router } from "express";
 import { db, walletsTable, transactionsTable, usersTable } from "@workspace/db";
-import { eq, desc, count, sql, and, ilike, or } from "drizzle-orm";
-import { requireAuth, requireAdmin, requireAdminOrManager, type AuthRequest } from "../middlewares/auth";
+import { eq, desc, count, and, ilike, or, inArray } from "drizzle-orm";
+import { requireAuth, requireAdminOrManager, type AuthRequest } from "../middlewares/auth";
 import { CreditWalletBody, DebitWalletBody, GetMyTransactionsQueryParams, GetUserWalletParams } from "@workspace/api-zod";
 import { notifyWalletCredit, notifyWalletDebit } from "../lib/notifications";
 import { auditLog } from "../lib/audit";
+import { formatWallet, getOrCreateUserWallet, getUserWallets, normalizeCurrency } from "../lib/wallets";
 
 const router = Router();
 
 router.get("/wallet", requireAuth, async (req: AuthRequest, res): Promise<void> => {
-  const [wallet] = await db.select().from(walletsTable).where(eq(walletsTable.userId, req.userId!)).limit(1);
-  if (!wallet) {
-    res.status(404).json({ error: "Wallet not found" });
-    return;
-  }
-  res.json({ id: wallet.id, userId: wallet.userId, balance: parseFloat(wallet.balance) });
+  const wallets = await getUserWallets(req.userId!);
+  const usd = formatWallet(wallets.usd);
+  const cdf = formatWallet(wallets.cdf);
+  res.json({
+    ...usd,
+    wallets: [usd, cdf],
+  });
 });
 
 router.get("/wallet/transactions", requireAuth, async (req: AuthRequest, res): Promise<void> => {
@@ -22,28 +24,29 @@ router.get("/wallet/transactions", requireAuth, async (req: AuthRequest, res): P
   const page = qp.success ? (qp.data.page ?? 1) : 1;
   const limit = qp.success ? (qp.data.limit ?? 20) : 20;
   const offset = (page - 1) * limit;
+  const currencyParam = typeof req.query.currency === "string" ? normalizeCurrency(req.query.currency) : null;
 
-  const [wallet] = await db.select().from(walletsTable).where(eq(walletsTable.userId, req.userId!)).limit(1);
-  if (!wallet) {
-    res.status(404).json({ error: "Wallet not found" });
-    return;
-  }
+  const wallets = await getUserWallets(req.userId!);
+  const walletIds = currencyParam
+    ? [currencyParam === "CDF" ? wallets.cdf.id : wallets.usd.id]
+    : [wallets.usd.id, wallets.cdf.id];
 
-  const [totalResult] = await db
-    .select({ count: count() })
-    .from(transactionsTable)
-    .where(eq(transactionsTable.walletId, wallet.id));
-
+  const where = inArray(transactionsTable.walletId, walletIds);
+  const [totalResult] = await db.select({ count: count() }).from(transactionsTable).where(where);
   const transactions = await db
     .select()
     .from(transactionsTable)
-    .where(eq(transactionsTable.walletId, wallet.id))
+    .where(where)
     .orderBy(desc(transactionsTable.createdAt))
     .limit(limit)
     .offset(offset);
 
   res.json({
-    transactions: transactions.map((t) => ({ ...t, amount: parseFloat(t.amount) })),
+    transactions: transactions.map((t) => ({
+      ...t,
+      amount: parseFloat(t.amount),
+      currency: normalizeCurrency(t.currency),
+    })),
     total: totalResult.count,
     page,
     limit,
@@ -57,25 +60,22 @@ router.post("/wallet/credit", requireAdminOrManager, async (req: AuthRequest, re
     return;
   }
   const { userId, amount, description } = parsed.data;
-
-  const [wallet] = await db.select().from(walletsTable).where(eq(walletsTable.userId, userId)).limit(1);
-  if (!wallet) {
-    res.status(404).json({ error: "Wallet not found" });
-    return;
-  }
+  const currency = normalizeCurrency((parsed.data as any).currency, "USD");
+  const wallet = await getOrCreateUserWallet(userId, currency);
 
   const newBalance = parseFloat(wallet.balance) + amount;
   await db.update(walletsTable).set({ balance: newBalance.toFixed(2) }).where(eq(walletsTable.id, wallet.id));
   await db.insert(transactionsTable).values({
     walletId: wallet.id,
     amount: amount.toFixed(2),
+    currency,
     type: "credit",
     description,
   });
-  notifyWalletCredit(wallet.userId, amount.toFixed(2), wallet.currency ?? "USD", description).catch(() => {});
-  void auditLog({ req, action: "wallet.credit", entityType: "wallet", entityId: wallet.id, details: { targetUserId: userId, amount, description } });
+  notifyWalletCredit(wallet.userId, amount.toFixed(2), currency, description).catch(() => {});
+  void auditLog({ req, action: "wallet.credit", entityType: "wallet", entityId: wallet.id, details: { targetUserId: userId, amount, currency, description } });
 
-  res.json({ id: wallet.id, userId: wallet.userId, balance: newBalance });
+  res.json({ ...formatWallet({ ...wallet, balance: newBalance.toFixed(2) }) });
 });
 
 router.post("/wallet/debit", requireAdminOrManager, async (req: AuthRequest, res): Promise<void> => {
@@ -85,12 +85,8 @@ router.post("/wallet/debit", requireAdminOrManager, async (req: AuthRequest, res
     return;
   }
   const { userId, amount, description } = parsed.data;
-
-  const [wallet] = await db.select().from(walletsTable).where(eq(walletsTable.userId, userId)).limit(1);
-  if (!wallet) {
-    res.status(404).json({ error: "Wallet not found" });
-    return;
-  }
+  const currency = normalizeCurrency((parsed.data as any).currency, "USD");
+  const wallet = await getOrCreateUserWallet(userId, currency);
 
   const newBalance = parseFloat(wallet.balance) - amount;
   if (newBalance < 0) {
@@ -102,13 +98,14 @@ router.post("/wallet/debit", requireAdminOrManager, async (req: AuthRequest, res
   await db.insert(transactionsTable).values({
     walletId: wallet.id,
     amount: amount.toFixed(2),
+    currency,
     type: "debit",
     description,
   });
-  notifyWalletDebit(wallet.userId, amount.toFixed(2), wallet.currency ?? "USD", description).catch(() => {});
-  void auditLog({ req, action: "wallet.debit", entityType: "wallet", entityId: wallet.id, details: { targetUserId: userId, amount, description } });
+  notifyWalletDebit(wallet.userId, amount.toFixed(2), currency, description).catch(() => {});
+  void auditLog({ req, action: "wallet.debit", entityType: "wallet", entityId: wallet.id, details: { targetUserId: userId, amount, currency, description } });
 
-  res.json({ id: wallet.id, userId: wallet.userId, balance: newBalance });
+  res.json({ ...formatWallet({ ...wallet, balance: newBalance.toFixed(2) }) });
 });
 
 router.get("/wallet/user/:userId", requireAdminOrManager, async (req: AuthRequest, res): Promise<void> => {
@@ -118,16 +115,10 @@ router.get("/wallet/user/:userId", requireAdminOrManager, async (req: AuthReques
     return;
   }
 
-  const [wallet] = await db
-    .select()
-    .from(walletsTable)
-    .where(eq(walletsTable.userId, params.data.userId))
-    .limit(1);
-  if (!wallet) {
-    res.status(404).json({ error: "Wallet not found" });
-    return;
-  }
-  res.json({ id: wallet.id, userId: wallet.userId, balance: parseFloat(wallet.balance) });
+  const wallets = await getUserWallets(params.data.userId);
+  const usd = formatWallet(wallets.usd);
+  const cdf = formatWallet(wallets.cdf);
+  res.json({ ...usd, wallets: [usd, cdf] });
 });
 
 router.get("/admin/transactions", requireAdminOrManager, async (_req, res): Promise<void> => {
@@ -136,9 +127,21 @@ router.get("/admin/transactions", requireAdminOrManager, async (_req, res): Prom
   const limit = 25;
   const offset = (page - 1) * limit;
   const typeFilter = req.query.type as string | undefined;
+  const currencyFilter = typeof req.query.currency === "string" ? normalizeCurrency(req.query.currency) : undefined;
   const search = req.query.search as string | undefined;
 
-  // Build where clause joining transactions → wallets → users
+  const where = and(
+    typeFilter ? eq(transactionsTable.type as any, typeFilter) : undefined,
+    currencyFilter ? eq(transactionsTable.currency, currencyFilter) : undefined,
+    search
+      ? or(
+          ilike(usersTable.username, `%${search}%`),
+          ilike(usersTable.email, `%${search}%`),
+          ilike(transactionsTable.description, `%${search}%`)
+        )
+      : undefined
+  );
+
   const rows = await db
     .select({
       tx: transactionsTable,
@@ -151,18 +154,7 @@ router.get("/admin/transactions", requireAdminOrManager, async (_req, res): Prom
     .from(transactionsTable)
     .leftJoin(walletsTable, eq(walletsTable.id, transactionsTable.walletId))
     .leftJoin(usersTable, eq(usersTable.id, walletsTable.userId))
-    .where(
-      and(
-        typeFilter ? eq(transactionsTable.type as any, typeFilter) : undefined,
-        search
-          ? or(
-              ilike(usersTable.username, `%${search}%`),
-              ilike(usersTable.email, `%${search}%`),
-              ilike(transactionsTable.description, `%${search}%`)
-            )
-          : undefined
-      )
-    )
+    .where(where)
     .orderBy(desc(transactionsTable.createdAt))
     .limit(limit)
     .offset(offset);
@@ -172,20 +164,8 @@ router.get("/admin/transactions", requireAdminOrManager, async (_req, res): Prom
     .from(transactionsTable)
     .leftJoin(walletsTable, eq(walletsTable.id, transactionsTable.walletId))
     .leftJoin(usersTable, eq(usersTable.id, walletsTable.userId))
-    .where(
-      and(
-        typeFilter ? eq(transactionsTable.type as any, typeFilter) : undefined,
-        search
-          ? or(
-              ilike(usersTable.username, `%${search}%`),
-              ilike(usersTable.email, `%${search}%`),
-              ilike(transactionsTable.description, `%${search}%`)
-            )
-          : undefined
-      )
-    );
+    .where(where);
 
-  // Quick summary counts (unfiltered)
   const [deposits] = await db.select({ count: count() }).from(transactionsTable).where(eq(transactionsTable.type as any, "credit"));
   const [withdrawals] = await db.select({ count: count() }).from(transactionsTable).where(eq(transactionsTable.type as any, "debit"));
   const [betsPlaced] = await db.select({ count: count() }).from(transactionsTable).where(eq(transactionsTable.type as any, "bet_placed"));
@@ -195,6 +175,7 @@ router.get("/admin/transactions", requireAdminOrManager, async (_req, res): Prom
       id: r.tx.id,
       walletId: r.tx.walletId,
       amount: parseFloat(r.tx.amount),
+      currency: normalizeCurrency(r.tx.currency),
       type: r.tx.type,
       description: r.tx.description,
       createdAt: r.tx.createdAt,

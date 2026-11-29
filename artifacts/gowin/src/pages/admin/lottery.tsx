@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/table";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
+import { friendlyError } from "@/lib/friendlyError";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -777,7 +778,7 @@ export default function AdminLottery() {
       setShowAddGame(false);
       toast({ title: "Game created" });
     },
-    onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+    onError: (e: Error) => toast({ title: friendlyError("Error"), description: friendlyError(e), variant: "destructive" }),
   });
 
   const updateGame = useMutation({
@@ -788,7 +789,7 @@ export default function AdminLottery() {
       setEditGame(null);
       toast({ title: "Game updated" });
     },
-    onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+    onError: (e: Error) => toast({ title: friendlyError("Error"), description: friendlyError(e), variant: "destructive" }),
   });
 
   const deleteGame = useMutation({
@@ -797,7 +798,7 @@ export default function AdminLottery() {
       qc.invalidateQueries({ queryKey: ["/admin/lottery/games"] });
       toast({ title: "Game deleted" });
     },
-    onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+    onError: (e: Error) => toast({ title: friendlyError("Error"), description: friendlyError(e), variant: "destructive" }),
   });
 
   // ── Draws ──
@@ -815,7 +816,7 @@ export default function AdminLottery() {
       setShowAddDraw(false);
       toast({ title: "Draw scheduled" });
     },
-    onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+    onError: (e: Error) => toast({ title: friendlyError("Error"), description: friendlyError(e), variant: "destructive" }),
   });
 
   const settleMutation = useMutation({
@@ -826,7 +827,7 @@ export default function AdminLottery() {
       setSettleDraw(null);
       toast({ title: `Draw settled — ${data.settled} ticket(s), ${data.winners} winner(s)` });
     },
-    onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+    onError: (e: Error) => toast({ title: friendlyError("Error"), description: friendlyError(e), variant: "destructive" }),
   });
 
   const deleteDraw = useMutation({
@@ -835,7 +836,7 @@ export default function AdminLottery() {
       qc.invalidateQueries({ queryKey: ["/admin/lottery/draws"] });
       toast({ title: "Draw removed" });
     },
-    onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+    onError: (e: Error) => toast({ title: friendlyError("Error"), description: friendlyError(e), variant: "destructive" }),
   });
 
   // Build a map of gameId → country for grouping draws
@@ -914,7 +915,7 @@ export default function AdminLottery() {
       const variant = data.status === "SUCCESS" ? "default" : "destructive";
       toast({ title: `Scraper: ${data.status}`, description: data.message.slice(0, 120), variant });
     },
-    onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+    onError: (e: Error) => toast({ title: friendlyError("Error"), description: friendlyError(e), variant: "destructive" }),
   });
 
   const runAllScrapers = useMutation({
@@ -923,7 +924,7 @@ export default function AdminLottery() {
       toast({ title: "Scrapers triggered", description: data.message });
       setTimeout(() => { refetchScrapers(); qc.invalidateQueries({ queryKey: ["/admin/lottery/scraper-logs"] }); }, 3000);
     },
-    onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+    onError: (e: Error) => toast({ title: friendlyError("Error"), description: friendlyError(e), variant: "destructive" }),
   });
 
   // ── Scraper Logs ──

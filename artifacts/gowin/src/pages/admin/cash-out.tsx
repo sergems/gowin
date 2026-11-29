@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/table";
 import { useToast } from "@/hooks/use-toast";
 import { Wallet, Save, Loader2, BarChart3, ScrollText, ShieldAlert } from "lucide-react";
+import { friendlyError } from "@/lib/friendlyError";
 
 interface CashOutConfig {
   enabled: boolean;
@@ -189,7 +190,7 @@ export default function AdminCashOutPage() {
       queryClient.invalidateQueries({ queryKey: ["admin-cash-out-config"] });
       toast({ title: "Cash Out settings saved", variant: "success" });
     },
-    onError: (err: any) => toast({ title: "Save failed", description: err.message, variant: "destructive" }),
+    onError: (err: any) => toast({ title: friendlyError("Save failed"), description: friendlyError(err), variant: "destructive" }),
   });
 
   function set<K extends keyof CashOutConfig>(key: K, value: CashOutConfig[K]) {

@@ -15,6 +15,7 @@ import {
   Phone, AlertTriangle, Loader2, Wifi, Smartphone,
 } from "lucide-react";
 import {
+import { friendlyError } from "@/lib/friendlyError";
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from "@/components/ui/dialog";
 
@@ -203,7 +204,7 @@ export default function ClerkWithdrawalsPage() {
       queryClient.invalidateQueries({ queryKey: ["/api/clerk/withdrawals"] });
       setActiveTab("processing");
     },
-    onError: (e: any) => toast({ title: t("clerk.payout_failed"), description: e.message, variant: "destructive" }),
+    onError: (e: any) => toast({ title: t("clerk.payout_failed"), description: friendlyError(e), variant: "destructive" }),
   });
 
   const rejectMutation = useMutation({
@@ -223,7 +224,7 @@ export default function ClerkWithdrawalsPage() {
       setRejectReason("");
       queryClient.invalidateQueries({ queryKey: ["/api/clerk/withdrawals"] });
     },
-    onError: (e: any) => toast({ title: t("clerk.action_failed"), description: e.message, variant: "destructive" }),
+    onError: (e: any) => toast({ title: t("clerk.action_failed"), description: friendlyError(e), variant: "destructive" }),
   });
 
   return (

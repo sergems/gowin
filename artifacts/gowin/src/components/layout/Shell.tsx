@@ -25,7 +25,7 @@ import {
   Activity, LayoutDashboard, History, Wallet, Trophy, LogOut, Users, Settings, X,
   ArrowLeftRight, Ticket, UserCircle, AlertTriangle, Banknote, SlidersHorizontal,
   PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, ChevronDown, ChevronRight, Globe, Shield, CheckCircle2,
-  Home, Menu, Images, Printer, Clock, Building2, Target, BarChart3, FileText, DollarSign, Zap, Bell, Sparkles, Share2, TrendingUp, CalendarDays, CircleDot,
+  Home, Menu, Images, Printer, Clock, Building2, Target, BarChart3, FileText, DollarSign, Bell, Sparkles, Share2, TrendingUp, CalendarDays, CircleDot,
 } from "lucide-react";
 import type { PlacedBetDetails } from "@/contexts/BetSlipContext";
 import { printBetSlip } from "@/lib/printBetSlip";
@@ -234,8 +234,8 @@ function NotificationBell() {
 
 export function Shell({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth();
-  const { formatCurrency, currency, exchangeRate, t } = useSiteSettings();
-  const { data: wallet } = useGetMyWallet({ query: { enabled: !!user, queryKey: getGetMyWalletQueryKey() } });
+  const { formatCurrency, formatMoney, currency, exchangeRate, t } = useSiteSettings();
+  const { data: wallet } = useGetMyWallet({ query: { enabled: !!user, queryKey: getGetMyWalletQueryKey() } }) as any;
   const [location, navigate] = useLocation();
   const currentSearchStr = useSearch();
   const { selections, stake, lastPlacedBet, clearLastPlacedBet } = useBetSlip();
@@ -547,17 +547,6 @@ export function Shell({ children }: { children: ReactNode }) {
               </>
             ) : null}
 
-            {!isStaffRole && (
-              <div
-                title={!open ? t("nav.live") : undefined}
-                aria-disabled="true"
-                className={`flex items-center gap-3 rounded-md text-sm font-medium text-muted-foreground/40 cursor-not-allowed select-none
-                  ${open ? "px-3 py-2" : "px-0 py-2 justify-center"}`}
-              >
-                <Zap className="w-4 h-4 shrink-0" />
-                {open && <span className="flex-1">{t("nav.live")}</span>}
-              </div>
-            )}
 
             {!isStaffRole && sportsData?.filter((s) => s.name !== "Football").map((sport) => (
               <Link
@@ -914,7 +903,20 @@ export function Shell({ children }: { children: ReactNode }) {
               <Link href="/wallet">
                 <div className="flex items-center gap-1.5 bg-black/40 backdrop-blur-sm px-2.5 py-1 md:px-3 md:py-1.5 rounded-full border border-white/20 hover:bg-black/60 transition-colors cursor-pointer">
                   <Wallet className="w-4 h-4 text-primary" />
-                  <span className="font-semibold text-sm text-white">{formatCurrency(wallet.balance)}</span>
+                  <span className="font-semibold text-sm flex items-center gap-1.5">
+                    {Array.isArray((wallet as any).wallets) ? (
+                      (wallet as any).wallets.map((w: any, i: number) => (
+                        <span key={w.currency} className="flex items-center gap-1.5">
+                          {i > 0 && <span className="text-white/40">·</span>}
+                          <span className={w.currency === "CDF" ? "text-amber-400" : "text-emerald-400"}>
+                            {formatMoney(w.balance, w.currency)}
+                          </span>
+                        </span>
+                      ))
+                    ) : (
+                      <span className="text-emerald-400">{formatMoney((wallet as any).balance, (wallet as any).currency ?? "USD")}</span>
+                    )}
+                  </span>
                 </div>
               </Link>
             )}

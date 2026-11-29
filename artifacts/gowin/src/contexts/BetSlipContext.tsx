@@ -6,6 +6,7 @@ import type { BetSelectionInput } from "@workspace/api-client-react";
 import { useAuth } from "./AuthContext";
 import { useSiteSettings } from "./SiteSettingsContext";
 import { useLiveSocketContext } from "./LiveSocketContext";
+import { friendlyError } from "@/lib/friendlyError";
 
 // ── Win Bonus types ────────────────────────────────────────────────────────────
 
@@ -52,6 +53,7 @@ export interface PlacedBetDetails {
   stake: number;
   totalOdds: number;
   potentialWin: number;
+  currency: "USD" | "CDF";
   bonusPercentage: number;
   bonusAmount: number;
   baseWin: number;
@@ -67,6 +69,8 @@ interface BetSlipContextType {
   clearSlip: () => void;
   stake: number;
   setStake: (amount: number) => void;
+  betCurrency: "USD" | "CDF";
+  setBetCurrency: (currency: "USD" | "CDF") => void;
   totalOdds: number;
   potentialWin: number;
   isMaxWinCapped: boolean;
@@ -99,6 +103,7 @@ const STORAGE_PREFIX = "gowin.betslip.v1";
 interface PersistedBetSlip {
   selections: BetSlipItem[];
   stake: number;
+  betCurrency?: "USD" | "CDF";
 }
 
 function isValidBetSlipItem(s: any): s is BetSlipItem {
@@ -122,9 +127,10 @@ function loadPersistedSlip(storageKey: string): PersistedBetSlip {
     return {
       selections: Array.isArray(parsed.selections) ? parsed.selections.filter(isValidBetSlipItem) : [],
       stake: Number.isFinite(parsed.stake) && parsed.stake >= 0 ? parsed.stake : 0,
+      betCurrency: parsed.betCurrency === "CDF" ? "CDF" : "USD",
     };
   } catch {
-    return { selections: [], stake: 0 };
+    return { selections: [], stake: 0, betCurrency: "USD" };
   }
 }
 
@@ -133,14 +139,16 @@ export function BetSlipProvider({ children }: { children: ReactNode }) {
   // Scope persistence per-user (falls back to a shared "guest" slip) so switching
   // accounts on the same device never leaks another user's selections/stake.
   const storageKey = `${STORAGE_PREFIX}.${(user as any)?.id ?? "guest"}`;
-  const [selections, setSelections] = useState<BetSlipItem[]>([]);
-  const [stake, setStake] = useState<number>(0);
+  const persisted = loadPersistedSlip(storageKey);
+  const [selections, setSelections] = useState<BetSlipItem[]>(persisted.selections);
+  const [stake, setStake] = useState<number>(persisted.stake);
+  const [betCurrency, setBetCurrency] = useState<"USD" | "CDF">(persisted.betCurrency ?? "USD");
   const [isBooking, setIsBooking] = useState(false);
   const [isSharing, setIsSharing] = useState(false);
   const [lastPlacedBet, setLastPlacedBet] = useState<PlacedBetDetails | null>(null);
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const { formatCurrency, maxWin: siteMaxWin, t } = useSiteSettings();
+  const { formatCurrency, formatMoney, maxWin: siteMaxWin, exchangeRate, t } = useSiteSettings();
 
   // ── Live bet slip synchronization ─────────────────────────────────────────────
   // Keep a ref so we can read current selections inside the effect without
@@ -232,11 +240,11 @@ export function BetSlipProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
-      window.localStorage.setItem(storageKey, JSON.stringify({ selections, stake }));
+      window.localStorage.setItem(storageKey, JSON.stringify({ selections, stake, betCurrency }));
     } catch {
       // localStorage unavailable (private mode / quota) — betslip just won't persist
     }
-  }, [storageKey, selections, stake]);
+  }, [storageKey, selections, stake, betCurrency]);
 
   const placeBetMutation = usePlaceBet();
 
@@ -305,7 +313,8 @@ export function BetSlipProvider({ children }: { children: ReactNode }) {
       : 0;
 
   const rawBonusAmount = baseWin * (bonusPercentage / 100);
-  const effectiveMaxPayout = winBonusConfig?.maxPayout ?? siteMaxWin;
+  const baseMaxPayoutUsd = winBonusConfig?.maxPayout ?? siteMaxWin;
+  const effectiveMaxPayout = betCurrency === "CDF" ? baseMaxPayoutUsd * exchangeRate : baseMaxPayoutUsd;
   const rawPotentialWin = baseWin + rawBonusAmount;
   const potentialWin = Math.min(rawPotentialWin, effectiveMaxPayout);
   const isMaxWinCapped = rawPotentialWin > effectiveMaxPayout;
@@ -317,11 +326,11 @@ export function BetSlipProvider({ children }: { children: ReactNode }) {
   // ── Place bet ─────────────────────────────────────────────────────────────────
   const placeBet = async () => {
     if (!user) {
-      toast({ title: "Authentication Required", description: "Please login to place a bet.", variant: "destructive" });
+      toast({ title: friendlyError("Authentication Required"), description: friendlyError("Please login to place a bet."), variant: "destructive" });
       return;
     }
     if (!(user as any).phoneNumber) {
-      toast({ title: "Phone number required", description: "Go to your Profile and add a mobile number before placing bets.", variant: "destructive" });
+      toast({ title: friendlyError("Phone number required"), description: friendlyError("Go to your Profile and add a mobile number before placing bets."), variant: "destructive" });
       return;
     }
     if (selections.length === 0 || stake <= 0) return;
@@ -330,17 +339,20 @@ export function BetSlipProvider({ children }: { children: ReactNode }) {
       const result = await placeBetMutation.mutateAsync({
         data: {
           stake,
+          currency: betCurrency,
           selections: selections.map(({ oddsId, fixtureId, market, selection, odds }) => ({
             oddsId, fixtureId, market, selection, odds,
           })),
-        },
+        } as any,
       });
 
+      const placedCurrency = ((result as any).currency === "CDF" ? "CDF" : betCurrency) as "USD" | "CDF";
       const placed: PlacedBetDetails = {
         code: (result as any).code || "",
         stake: Number((result as any).stake ?? stake),
         totalOdds: Number((result as any).totalOdds ?? (selections.length > 0 ? totalOdds : 0)),
         potentialWin: Number((result as any).potentialWin ?? potentialWin),
+        currency: placedCurrency,
         bonusPercentage: Number((result as any).bonusPercentage ?? bonusPercentage),
         bonusAmount: Number((result as any).bonusAmount ?? bonusAmount),
         baseWin: Number((result as any).baseWin ?? baseWin),
@@ -351,10 +363,10 @@ export function BetSlipProvider({ children }: { children: ReactNode }) {
       setLastPlacedBet(placed);
 
       const winMsg = isWinBonusActive
-        ? `Potential win: ${formatCurrency(potentialWin)} (incl. ${bonusPercentage}% bonus!)`
-        : `Potential win: ${formatCurrency(potentialWin)}`;
+        ? `Potential win: ${formatMoney(placed.potentialWin, placedCurrency)} (incl. ${bonusPercentage}% bonus!)`
+        : `Potential win: ${formatMoney(placed.potentialWin, placedCurrency)}`;
 
-      toast({ title: "Bet Placed Successfully", description: winMsg, variant: "success" });
+      toast({ title: friendlyError("Bet Placed Successfully"), description: winMsg, variant: "success" });
       // A bet debits the wallet and adds a row to "My Bets" — refresh both caches
       // immediately so the balance shown in the shell is never stale.
       queryClient.invalidateQueries({ queryKey: getGetMyWalletQueryKey() });
@@ -363,7 +375,7 @@ export function BetSlipProvider({ children }: { children: ReactNode }) {
       queryClient.invalidateQueries({ queryKey: ["myBets"] });
       clearSlip();
     } catch (err: any) {
-      toast({ title: "Failed to place bet", description: err.message || "An error occurred.", variant: "destructive" });
+      toast({ title: friendlyError("Failed to place bet"), description: friendlyError(err, "An error occurred."), variant: "destructive" });
     }
   };
 
@@ -384,7 +396,7 @@ export function BetSlipProvider({ children }: { children: ReactNode }) {
       const data = await res.json();
       return data.code as string;
     } catch (err: any) {
-      toast({ title: "Booking failed", description: err.message, variant: "destructive" });
+      toast({ title: friendlyError("Booking failed"), description: friendlyError(err), variant: "destructive" });
       return null;
     } finally {
       setIsBooking(false);
@@ -457,7 +469,7 @@ export function BetSlipProvider({ children }: { children: ReactNode }) {
       const data = await res.json();
       return data.code as string;
     } catch (err: any) {
-      toast({ title: "Share failed", description: err.message, variant: "destructive" });
+      toast({ title: friendlyError("Share failed"), description: friendlyError(err), variant: "destructive" });
       return null;
     } finally {
       setIsSharing(false);
@@ -488,7 +500,7 @@ export function BetSlipProvider({ children }: { children: ReactNode }) {
 
       if (upcoming.length === 0) {
         toast({
-          title: "Nothing to replay",
+          title: friendlyError("Nothing to replay"),
           description: "All available events are already live or have finished — there are no upcoming fixtures to load.",
           variant: "destructive",
         });
@@ -510,12 +522,12 @@ export function BetSlipProvider({ children }: { children: ReactNode }) {
 
       const liveLabel = skipped > 0 ? ` · ${skipped} live/played event${skipped !== 1 ? "s" : ""} skipped` : "";
       toast({
-        title: "Bet slip reloaded",
+        title: friendlyError("Bet slip reloaded"),
         description: `${items.length} selection${items.length !== 1 ? "s" : ""} loaded${liveLabel}`,
       });
       return { loaded: items.length, skipped };
     } catch (err: any) {
-      toast({ title: "Replay failed", description: err.message, variant: "destructive" });
+      toast({ title: friendlyError("Replay failed"), description: friendlyError(err), variant: "destructive" });
       return { loaded: 0, skipped: 0 };
     }
   };
@@ -531,6 +543,8 @@ export function BetSlipProvider({ children }: { children: ReactNode }) {
         clearSlip,
         stake,
         setStake,
+        betCurrency,
+        setBetCurrency,
         totalOdds: selections.length > 0 ? totalOdds : 0,
         potentialWin: selections.length > 0 ? potentialWin : 0,
         isMaxWinCapped: selections.length > 0 ? isMaxWinCapped : false,

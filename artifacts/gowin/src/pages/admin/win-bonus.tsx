@@ -19,6 +19,7 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { Sparkles, RotateCcw, Save, Loader2 } from "lucide-react";
 import type { WinBonusConfig, WinBonusTier } from "@/contexts/BetSlipContext";
+import { friendlyError } from "@/lib/friendlyError";
 
 async function fetchConfig(token: string | null): Promise<WinBonusConfig> {
   const res = await fetch("/api/admin/win-bonus", {
@@ -119,7 +120,7 @@ export default function WinBonusPage() {
       toast({ title: t("admin.win_bonus.saved"), description: t("admin.win_bonus.saved_desc"), variant: "success" });
     },
     onError: (err: any) => {
-      toast({ title: t("admin.win_bonus.save_failed"), description: err.message, variant: "destructive" });
+      toast({ title: t("admin.win_bonus.save_failed"), description: friendlyError(err), variant: "destructive" });
     },
   });
 

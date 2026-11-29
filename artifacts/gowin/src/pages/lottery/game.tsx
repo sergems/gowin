@@ -11,6 +11,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
 import api from "@/lib/api";
 import { differenceInSeconds } from "date-fns";
+import { friendlyError } from "@/lib/friendlyError";
 
 // ── Local-time date formatting ────────────────────────────────────────────────
 // Draw times are shown in the game's home timezone (e.g. Europe/London for UK 49s).
@@ -660,7 +661,7 @@ export default function LotteryGame() {
       setStake("");
     },
     onError: (err: Error) => {
-      toast({ title: t("lottery.purchase_failed"), description: err.message, variant: "destructive" });
+      toast({ title: t("lottery.purchase_failed"), description: friendlyError(err), variant: "destructive" });
     },
   });
 

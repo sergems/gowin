@@ -10,6 +10,7 @@ import { useToast } from "@/hooks/use-toast";
 import { ShieldCheck } from "lucide-react";
 import { PasswordInput } from "@/components/ui/password-input";
 import { Seo } from "@/components/Seo";
+import { friendlyError } from "@/lib/friendlyError";
 
 export default function ChangePassword() {
   const { token, refreshUser, setAuthToken } = useAuth();
@@ -48,7 +49,7 @@ export default function ChangePassword() {
       toast({ title: t("reset.done_title"), description: t("reset.done_desc"), variant: "success" });
       setLocation("/");
     } catch (err: any) {
-      toast({ title: t("forgot.error_title"), description: err.message, variant: "destructive" });
+      toast({ title: t("forgot.error_title"), description: friendlyError(err), variant: "destructive" });
     } finally {
       setLoading(false);
     }

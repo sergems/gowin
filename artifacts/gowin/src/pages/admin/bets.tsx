@@ -12,6 +12,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useConfirm } from "@/contexts/ConfirmContext";
 import { format } from "date-fns";
 import { Search, CheckCircle2, XCircle, Clock, HelpCircle, Hash, Ticket } from "lucide-react";
+import { friendlyError } from "@/lib/friendlyError";
 
 // ── Outcome helper (mirrors autoSettle logic) ─────────────────────────────────
 function selectionOutcome(sel: any): "won" | "lost" | "pending" | "unknown" {
@@ -304,7 +305,7 @@ export default function AdminBets() {
       toast({ title: t("admin.bets.void_success"), description: t("admin.bets.stake_refunded"), variant: "success" });
       queryClient.invalidateQueries({ queryKey: getListAllBetsQueryKey() });
     } catch (err: any) {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+      toast({ title: friendlyError("Error"), description: friendlyError(err), variant: "destructive" });
     }
   };
 

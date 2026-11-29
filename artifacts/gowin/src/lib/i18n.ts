@@ -312,7 +312,7 @@ const translations = {
     "home.international": "International",
 
     "results.title": "Results",
-    "results.desc": "Live scores and finished matches",
+    "results.desc": "Finished match results",
     "results.finished": "Finished",
     "results.live": "Live",
     "results.today": "Today",
@@ -1513,7 +1513,7 @@ const translations = {
     "home.international": "International",
 
     "results.title": "Résultats",
-    "results.desc": "Scores en direct et matchs terminés",
+    "results.desc": "Résultats des matchs terminés",
     "results.finished": "Terminés",
     "results.live": "En direct",
     "results.today": "Aujourd'hui",

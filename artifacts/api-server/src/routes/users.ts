@@ -1,9 +1,9 @@
 import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { randomInt } from "crypto";
-import { db, usersTable, walletsTable } from "@workspace/db";
-import { eq, ilike, count, or, and } from "drizzle-orm";
-import { requireAdmin, requireAdminOrManager, requireAuth, type AuthRequest } from "../middlewares/auth";
+import { db, usersTable, walletsTable, referralRewardsTable, branchFloatAllocationsTable, cashUpSessionsTable, withdrawalsTable } from "@workspace/db";
+import { eq, ilike, count, or, and, inArray } from "drizzle-orm";
+import { requireAdmin, requireAdminOrManager, type AuthRequest } from "../middlewares/auth";
 import { ListUsersQueryParams, GetUserParams } from "@workspace/api-zod";
 import { sendTempPasswordEmail } from "../lib/email";
 import { logger } from "../lib/logger";
@@ -11,7 +11,13 @@ import { notifyAccountBlocked, notifyAccountUnblocked } from "../lib/notificatio
 
 const router = Router();
 
-function formatUser(u: any, wallet?: any) {
+function formatWallet(w: any) {
+  return { id: w.id, userId: w.userId, balance: parseFloat(w.balance), currency: w.currency ?? "USD", bonusBalance: parseFloat(w.bonusBalance ?? "0"), bonusRolloverRemaining: parseFloat(w.bonusRolloverRemaining ?? "0") };
+}
+
+function formatUser(u: any, wallets?: any[]) {
+  const list = (wallets ?? []).map(formatWallet);
+  const usd = list.find((w) => w.currency === "USD") ?? list[0];
   return {
     id: u.id,
     publicId: u.publicId ?? null,
@@ -31,9 +37,8 @@ function formatUser(u: any, wallet?: any) {
     mustChangePassword: u.mustChangePassword ?? false,
     loginAttempts: u.loginAttempts ?? 0,
     createdAt: u.createdAt,
-    wallet: wallet
-      ? { id: wallet.id, userId: wallet.userId, balance: parseFloat(wallet.balance) }
-      : { id: 0, userId: u.id, balance: 0 },
+    wallet: usd ?? { id: 0, userId: u.id, balance: 0, currency: "USD" },
+    wallets: list,
   };
 }
 
@@ -53,9 +58,6 @@ router.get("/users", requireAdminOrManager, async (req: AuthRequest, res): Promi
   const search = qp.success ? qp.data.search : undefined;
   const offset = (page - 1) * limit;
 
-  let query = db.select().from(usersTable).leftJoin(walletsTable, eq(walletsTable.userId, usersTable.id));
-  let countQuery = db.select({ count: count() }).from(usersTable);
-
   const roleFilter = typeof req.query.role === "string" && req.query.role ? req.query.role : undefined;
   const conditions = [];
   if (search) {
@@ -68,17 +70,21 @@ router.get("/users", requireAdminOrManager, async (req: AuthRequest, res): Promi
   if (roleFilter && ["admin", "user", "branch_admin", "agent", "payout", "manager", "payment_clerk"].includes(roleFilter)) {
     conditions.push(eq(usersTable.role, roleFilter as any));
   }
-  if (conditions.length > 0) {
-    const combined = conditions.length === 1 ? conditions[0] : and(...conditions);
-    query = query.where(combined) as typeof query;
-    countQuery = countQuery.where(combined) as typeof countQuery;
+  const where = conditions.length > 0 ? (conditions.length === 1 ? conditions[0] : and(...conditions)) : undefined;
+
+  const [totalResult] = await db.select({ count: count() }).from(usersTable).where(where as any);
+  const users = await db.select().from(usersTable).where(where as any).limit(limit).offset(offset);
+  const userIds = users.map((u) => u.id);
+  const walletRows = userIds.length ? await db.select().from(walletsTable).where(inArray(walletsTable.userId, userIds)) : [];
+  const walletsByUser = new Map<number, any[]>();
+  for (const w of walletRows) {
+    const arr = walletsByUser.get(w.userId) ?? [];
+    arr.push(w);
+    walletsByUser.set(w.userId, arr);
   }
 
-  const [totalResult] = await countQuery;
-  const rows = await (query as any).limit(limit).offset(offset);
-
   res.json({
-    users: rows.map((row: any) => formatUser(row.users, row.wallets)),
+    users: users.map((u) => formatUser(u, walletsByUser.get(u.id) ?? [])),
     total: totalResult.count,
     page,
     limit,
@@ -92,20 +98,13 @@ router.get("/users/:id", requireAdminOrManager, async (req: AuthRequest, res): P
     return;
   }
 
-  const rows = await db
-    .select()
-    .from(usersTable)
-    .leftJoin(walletsTable, eq(walletsTable.userId, usersTable.id))
-    .where(eq(usersTable.id, params.data.id))
-    .limit(1);
-
-  if (rows.length === 0) {
+  const [user] = await db.select().from(usersTable).where(eq(usersTable.id, params.data.id)).limit(1);
+  if (!user) {
     res.status(404).json({ error: "User not found" });
     return;
   }
-
-  const row = rows[0]!;
-  res.json(formatUser(row.users, row.wallets));
+  const wallets = await db.select().from(walletsTable).where(eq(walletsTable.userId, user.id));
+  res.json(formatUser(user, wallets));
 });
 
 // ── PATCH /users/:id — edit user details ─────────────────────────────────────
@@ -294,6 +293,57 @@ router.post("/users/:id/reset-password", requireAdmin, async (req: AuthRequest, 
       expiresAt: tempPasswordExpiry.toISOString(),
       emailSent,
     });
+  }
+});
+
+// ── DELETE /users/:id — super-admin only (admin@gowinrdc.com) ─────────────────
+router.delete("/users/:id", requireAdmin, async (req: AuthRequest, res): Promise<void> => {
+  const id = parseInt(req.params.id as string);
+  if (isNaN(id)) {
+    res.status(400).json({ error: "Invalid user ID" });
+    return;
+  }
+
+  const [actor] = await db.select({ id: usersTable.id, email: usersTable.email }).from(usersTable).where(eq(usersTable.id, req.userId!)).limit(1);
+  if (!actor || actor.email.toLowerCase() !== "admin@gowinrdc.com") {
+    res.status(403).json({ error: "Only the primary admin account can delete users." });
+    return;
+  }
+
+  if (id === req.userId) {
+    res.status(400).json({ error: "You cannot delete your own account." });
+    return;
+  }
+
+  const [target] = await db.select({ id: usersTable.id, username: usersTable.username, email: usersTable.email }).from(usersTable).where(eq(usersTable.id, id)).limit(1);
+  if (!target) {
+    res.status(404).json({ error: "User not found" });
+    return;
+  }
+
+  const [alloc] = await db.select({ id: branchFloatAllocationsTable.id }).from(branchFloatAllocationsTable).where(or(eq(branchFloatAllocationsTable.agentId, id), eq(branchFloatAllocationsTable.allocatedBy, id))).limit(1);
+  const [cashup] = await db.select({ id: cashUpSessionsTable.id }).from(cashUpSessionsTable).where(or(eq(cashUpSessionsTable.agentId, id), eq(cashUpSessionsTable.performedBy, id))).limit(1);
+  if (alloc || cashup) {
+    res.status(409).json({ error: "This user has cash-up records and cannot be deleted. Remove or reassign those records first." });
+    return;
+  }
+
+  try {
+    await db.transaction(async (tx) => {
+      await tx.delete(referralRewardsTable).where(or(eq(referralRewardsTable.referrerId, id), eq(referralRewardsTable.referredUserId, id)));
+      await tx.update(withdrawalsTable).set({ clerkId: null }).where(eq(withdrawalsTable.clerkId, id));
+      await tx.update(usersTable).set({ referredBy: null }).where(eq(usersTable.referredBy, id));
+      await tx.delete(usersTable).where(eq(usersTable.id, id));
+    });
+
+    logger.info({ actorId: req.userId, deletedUserId: id, deletedUsername: target.username, deletedEmail: target.email }, "Super admin deleted user");
+    res.json({ success: true, id });
+  } catch (err: any) {
+    logger.error({ err, userId: id }, "Failed to delete user");
+    const msg = err?.code === "23503"
+      ? "This user cannot be deleted because other records still reference it."
+      : "Failed to delete user.";
+    res.status(409).json({ error: msg });
   }
 });
 

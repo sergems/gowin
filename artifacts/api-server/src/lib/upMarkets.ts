@@ -298,9 +298,15 @@ export async function settleUpMarketBets(
 
     if (!bet.branchId) {
       const payout = parseFloat(bet.potentialWin as any);
+      const betCurrency = ((bet as any).currency ?? "USD") as "USD" | "CDF";
       await db.transaction(async (tx) => {
-        const [wallet] = await tx.select().from(walletsTable)
-          .where(eq(walletsTable.userId, bet.userId)).limit(1);
+        let [wallet] = (bet as any).walletId
+          ? await tx.select().from(walletsTable).where(eq(walletsTable.id, (bet as any).walletId)).limit(1)
+          : [];
+        if (!wallet) {
+          [wallet] = await tx.select().from(walletsTable)
+            .where(and(eq(walletsTable.userId, bet.userId), eq(walletsTable.currency, betCurrency))).limit(1);
+        }
         if (wallet) {
           const newBalance = parseFloat(wallet.balance) + payout;
           await tx.update(walletsTable)
@@ -309,11 +315,12 @@ export async function settleUpMarketBets(
           await tx.insert(transactionsTable).values({
             walletId: wallet.id,
             amount: payout.toFixed(2),
+            currency: (wallet.currency as any) ?? betCurrency,
             type: "bet_won",
             description: `Bet #${bet.id} won (1UP/2UP live)`,
           });
           notifyBetWon(
-            bet.userId, payout.toFixed(2), (wallet as any).currency ?? "USD", bet.id,
+            bet.userId, payout.toFixed(2), ((wallet as any).currency ?? betCurrency), bet.id,
           ).catch(() => {});
         }
       });

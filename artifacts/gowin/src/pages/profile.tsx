@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { User, Phone, Lock, CheckCircle, AlertTriangle, Hash, Smartphone, PlusCircle, Pencil, Share2 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
+import { friendlyError } from "@/lib/friendlyError";
 
 const DRC_OPERATORS = [
   { code: "VODACOM_MPESA_COD", name: "M-Pesa (Vodacom)" },
@@ -151,7 +152,7 @@ export default function Profile() {
       queryClient.invalidateQueries({ queryKey: ["/api/auth/me"] });
       toast({ title: t("profile.updated"), description: t("profile.saved"), variant: "success" });
     } catch (e: any) {
-      toast({ title: t("profile.update_failed"), description: e.message, variant: "destructive" });
+      toast({ title: t("profile.update_failed"), description: friendlyError(e), variant: "destructive" });
     } finally {
       setIsSaving(false);
     }
@@ -179,7 +180,7 @@ export default function Profile() {
       setEditingSecondary(false);
       toast({ title: "Secondary account updated", variant: "success" });
     } catch (e: any) {
-      toast({ title: "Update failed", description: e.message, variant: "destructive" });
+      toast({ title: friendlyError("Update failed"), description: friendlyError(e), variant: "destructive" });
     } finally {
       setIsSavingSecondary(false);
     }
@@ -476,7 +477,7 @@ export default function Profile() {
                         setEditingSecondary(false);
                         toast({ title: "Secondary account removed", variant: "success" });
                       } catch (e: any) {
-                        toast({ title: "Failed", description: e.message, variant: "destructive" });
+                        toast({ title: friendlyError("Failed"), description: friendlyError(e), variant: "destructive" });
                       } finally {
                         setIsSavingSecondary(false);
                       }
@@ -551,7 +552,7 @@ function ResponsibleGamblingSection({ token }: { token: string | null }) {
         stakeLimitWeekly: d.limits.stakeLimitWeekly ?? "",
         stakeLimitMonthly: d.limits.stakeLimitMonthly ?? "",
       });
-    } catch (e: any) { toast({ title: "Failed to load responsible gambling settings", description: e.message, variant: "destructive" }); }
+    } catch (e: any) { toast({ title: "Failed to load responsible gambling settings", description: friendlyError(e), variant: "destructive" }); }
     finally { setLoading(false); }
   };
   useEffect(() => { load(); }, []);
@@ -566,7 +567,7 @@ function ResponsibleGamblingSection({ token }: { token: string | null }) {
       if (!res.ok) throw new Error(d.error);
       toast({ title: "Limits saved", variant: "success" });
       await load();
-    } catch (e: any) { toast({ title: "Could not save limits", description: e.message, variant: "destructive" }); }
+    } catch (e: any) { toast({ title: "Could not save limits", description: friendlyError(e), variant: "destructive" }); }
     finally { setSaving(false); }
   };
 
@@ -576,7 +577,7 @@ function ResponsibleGamblingSection({ token }: { token: string | null }) {
       const d = await res.json();
       if (!res.ok) throw new Error(d.error);
       toast({ title: label, variant: "success" }); await load();
-    } catch (e: any) { toast({ title: "Action failed", description: e.message, variant: "destructive" }); }
+    } catch (e: any) { toast({ title: friendlyError("Action failed"), description: friendlyError(e), variant: "destructive" }); }
   };
 
   const l = data?.limits;

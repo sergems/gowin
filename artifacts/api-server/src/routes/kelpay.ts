@@ -362,6 +362,7 @@ async function creditDeposit(depositRowId: number): Promise<void> {
     await tx.insert(transactionsTable).values({
       walletId: wallet.id,
       amount: claimed.amount,
+      currency: (claimed.currency === "CDF" ? "CDF" : "USD"),
       type: "credit",
       description: `Mobile Money Deposit (${claimed.currency}) — ${claimed.phoneNumber}`,
     });
@@ -370,7 +371,7 @@ async function creditDeposit(depositRowId: number): Promise<void> {
   const row = credited.row;
   if (!row) return;
   notifyDepositCompleted(row.userId, row.amount, row.currency ?? "USD", row.id).catch(() => {});
-  processReferralReward(row.userId, parseFloat(row.amount)).catch((err) =>
+  processReferralReward(row.userId, parseFloat(row.amount), (row.currency === "CDF" ? "CDF" : "USD")).catch((err) =>
     logger.error({ err }, "processReferralReward failed"),
   );
   void auditLog({ actorId: row.userId, actorRole: "user", action: "deposit.completed", entityType: "kelpay_deposit", entityId: row.id, details: { depositId: row.depositId, amount: row.amount, currency: row.currency } });

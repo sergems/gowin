@@ -116,16 +116,17 @@ router.post("/branch/floats", requireBranchAdmin, async (req: AuthRequest, res):
     }).returning();
   }
 
-  // Credit agent's wallet so they can place bets
-  const [agentWallet] = await db.select().from(walletsTable).where(eq(walletsTable.userId, agentId)).limit(1);
+  // Credit agent's wallet so they can place bets (default USD float wallet)
+  const [agentWallet] = await db.select().from(walletsTable).where(and(eq(walletsTable.userId, agentId), eq(walletsTable.currency, "USD"))).limit(1);
   if (agentWallet) {
     const newAgentBalance = parseFloat(agentWallet.balance) + amount;
     await db.update(walletsTable)
       .set({ balance: String(newAgentBalance.toFixed(2)) })
-      .where(eq(walletsTable.userId, agentId));
+      .where(eq(walletsTable.id, agentWallet.id));
     await db.insert(transactionsTable).values({
       walletId: agentWallet.id,
       amount: String(amount),
+      currency: "USD",
       type: "credit",
       description: `Float top-up – ${shiftLabel} shift (${shiftDate})`,
     });

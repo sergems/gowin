@@ -4,6 +4,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
 import { Search, CheckCircle2, XCircle, Clock, AlertTriangle, Banknote, Receipt, ChevronDown, ChevronUp, Ticket } from "lucide-react";
 import { format } from "date-fns";
+import { friendlyError } from "@/lib/friendlyError";
 
 // ── Sports bet types ──────────────────────────────────────────────────────────
 interface BetSelection {
@@ -102,7 +103,7 @@ export default function PayoutPage() {
       }
       setClaim(data.claim);
     } catch (err: any) {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+      toast({ title: friendlyError("Error"), description: friendlyError(err), variant: "destructive" });
     } finally {
       setSearching(false);
     }
@@ -120,7 +121,7 @@ export default function PayoutPage() {
       const payout = bet?.potentialWin ?? lotteryTicket?.prizeAmount ?? lotteryTicket?.potentialWin ?? 0;
       toast({ title: t("payout.claim_label"), description: `$${payout.toFixed(2)} ${t("payout.claim_pending_desc")}` });
     } catch (err: any) {
-      toast({ title: t("clerk.action_failed"), description: err.message, variant: "destructive" });
+      toast({ title: t("clerk.action_failed"), description: friendlyError(err), variant: "destructive" });
     } finally {
       setClaiming(false);
     }

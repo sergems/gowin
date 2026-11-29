@@ -177,6 +177,7 @@ export const ListUsersResponse = zod.object({
   "id": zod.number(),
   "userId": zod.number(),
   "balance": zod.number(),
+  "currency": zod.enum(["USD", "CDF"]).optional(),
   "bonusBalance": zod.number().optional(),
   "bonusRolloverRemaining": zod.number().optional()
 })
@@ -208,6 +209,7 @@ export const GetUserResponse = zod.object({
   "id": zod.number(),
   "userId": zod.number(),
   "balance": zod.number(),
+  "currency": zod.enum(["USD", "CDF"]).optional(),
   "bonusBalance": zod.number().optional(),
   "bonusRolloverRemaining": zod.number().optional()
 })
@@ -232,12 +234,17 @@ export const AdminResetPasswordResponse = zod.object({
 /**
  * @summary Get current user wallet
  */
-export const GetMyWalletResponse = zod.object({
+const WalletSchema = zod.object({
   "id": zod.number(),
   "userId": zod.number(),
   "balance": zod.number(),
+  "currency": zod.enum(["USD", "CDF"]).optional(),
   "bonusBalance": zod.number().optional(),
   "bonusRolloverRemaining": zod.number().optional()
+});
+
+export const GetMyWalletResponse = WalletSchema.extend({
+  "wallets": zod.array(WalletSchema).optional()
 })
 
 
@@ -277,13 +284,15 @@ export const creditWalletBodyAmountMin = 0.01;
 export const CreditWalletBody = zod.object({
   "userId": zod.number(),
   "amount": zod.number().min(creditWalletBodyAmountMin),
-  "description": zod.string()
+  "description": zod.string(),
+  "currency": zod.enum(["USD", "CDF"]).optional()
 })
 
 export const CreditWalletResponse = zod.object({
   "id": zod.number(),
   "userId": zod.number(),
   "balance": zod.number(),
+  "currency": zod.enum(["USD", "CDF"]).optional(),
   "bonusBalance": zod.number().optional(),
   "bonusRolloverRemaining": zod.number().optional()
 })
@@ -299,13 +308,15 @@ export const debitWalletBodyAmountMin = 0.01;
 export const DebitWalletBody = zod.object({
   "userId": zod.number(),
   "amount": zod.number().min(debitWalletBodyAmountMin),
-  "description": zod.string()
+  "description": zod.string(),
+  "currency": zod.enum(["USD", "CDF"]).optional()
 })
 
 export const DebitWalletResponse = zod.object({
   "id": zod.number(),
   "userId": zod.number(),
   "balance": zod.number(),
+  "currency": zod.enum(["USD", "CDF"]).optional(),
   "bonusBalance": zod.number().optional(),
   "bonusRolloverRemaining": zod.number().optional()
 })
@@ -322,8 +333,17 @@ export const GetUserWalletResponse = zod.object({
   "id": zod.number(),
   "userId": zod.number(),
   "balance": zod.number(),
+  "currency": zod.enum(["USD", "CDF"]).optional(),
   "bonusBalance": zod.number().optional(),
-  "bonusRolloverRemaining": zod.number().optional()
+  "bonusRolloverRemaining": zod.number().optional(),
+  "wallets": zod.array(zod.object({
+    "id": zod.number(),
+    "userId": zod.number(),
+    "balance": zod.number(),
+    "currency": zod.enum(["USD", "CDF"]).optional(),
+    "bonusBalance": zod.number().optional(),
+    "bonusRolloverRemaining": zod.number().optional()
+  })).optional()
 })
 
 
@@ -636,6 +656,7 @@ export const placeBetBodyStakeMin = 0.01;
 
 export const PlaceBetBody = zod.object({
   "stake": zod.number().min(placeBetBodyStakeMin),
+  "currency": zod.enum(["USD", "CDF"]).optional(),
   "selections": zod.array(zod.object({
   "oddsId": zod.number(),
   "fixtureId": zod.number(),

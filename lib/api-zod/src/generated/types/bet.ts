@@ -14,6 +14,7 @@ export interface Bet {
   stake: number;
   totalOdds: number;
   potentialWin: number;
+  currency?: "USD" | "CDF";
   status: BetStatus;
   createdAt: Date;
   user?: User;

@@ -10,6 +10,7 @@ export interface Wallet {
   id: number;
   userId: number;
   balance: number;
+  currency?: "USD" | "CDF";
   bonusBalance?: number;
   bonusRolloverRemaining?: number;
 }

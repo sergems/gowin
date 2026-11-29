@@ -9,6 +9,7 @@ import { ArrowLeft, CheckCircle2 } from "lucide-react";
 import { PasswordInput } from "@/components/ui/password-input";
 import { useSiteSettings } from "@/contexts/SiteSettingsContext";
 import { Seo } from "@/components/Seo";
+import { friendlyError } from "@/lib/friendlyError";
 
 function getEmailFromUrl(): string {
   const params = new URLSearchParams(window.location.search);
@@ -41,7 +42,7 @@ export default function ResetPassword() {
       if (!res.ok) throw new Error(data.error || t("reset.invalid_code"));
       setResetToken(data.resetToken);
     } catch (err: any) {
-      toast({ title: t("reset.invalid_code"), description: err.message, variant: "destructive" });
+      toast({ title: t("reset.invalid_code"), description: friendlyError(err), variant: "destructive" });
     } finally {
       setLoading(false);
     }
@@ -64,7 +65,7 @@ export default function ResetPassword() {
       if (!res.ok) throw new Error(data.error || t("reset.failed"));
       setDone(true);
     } catch (err: any) {
-      toast({ title: t("reset.failed"), description: err.message, variant: "destructive" });
+      toast({ title: t("reset.failed"), description: friendlyError(err), variant: "destructive" });
     } finally {
       setLoading(false);
     }
