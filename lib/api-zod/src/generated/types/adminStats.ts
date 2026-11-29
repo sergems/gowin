@@ -17,4 +17,8 @@ export interface AdminStats {
   totalPayout: number;
   totalActiveFixtures: number;
   totalLiveFixtures: number;
+  totalBalanceUSD: number;
+  totalBalanceCDF: number;
+  depositsSinceYesterdayUSD: number;
+  depositsSinceYesterdayCDF: number;
 }

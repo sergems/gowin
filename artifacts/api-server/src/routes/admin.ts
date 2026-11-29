@@ -1,6 +1,6 @@
 import { Router } from "express";
-import { db, usersTable, betsTable, fixturesTable, walletsTable, betSelectionsTable, branchesTable, vouchersTable } from "@workspace/db";
-import { eq, count, sum, desc, sql, and, inArray, gte, lte, or } from "drizzle-orm";
+import { db, usersTable, betsTable, fixturesTable, walletsTable, betSelectionsTable, branchesTable, vouchersTable, kelpayDepositsTable } from "@workspace/db";
+import { eq, count, sum, desc, asc, sql, and, inArray, gte, lte, or } from "drizzle-orm";
 import { requireAdmin, requireAdminOrManager, type AuthRequest } from "../middlewares/auth";
 import { liveCache } from "../lib/liveCache";
 import { getWsClientCount } from "../lib/wsServer";
@@ -8,6 +8,10 @@ import { getWsClientCount } from "../lib/wsServer";
 const router = Router();
 
 router.get("/admin/stats", requireAdminOrManager, async (_req, res): Promise<void> => {
+  const startOfYesterday = new Date();
+  startOfYesterday.setHours(0, 0, 0, 0);
+  startOfYesterday.setDate(startOfYesterday.getDate() - 1);
+
   const [totalUsers] = await db.select({ count: count() }).from(usersTable);
   const [totalBranches] = await db.select({ count: count() }).from(branchesTable);
   const [totalBranchAdmins] = await db.select({ count: count() }).from(usersTable).where(eq(usersTable.role, "branch_admin"));
@@ -21,6 +25,26 @@ router.get("/admin/stats", requireAdminOrManager, async (_req, res): Promise<voi
   const [payout] = await db.select({ total: sum(betsTable.potentialWin) }).from(betsTable).where(eq(betsTable.status, "won"));
   const [liveFixtures] = await db.select({ count: count() }).from(fixturesTable).where(eq(fixturesTable.status, "live"));
   const [activeFixtures] = await db.select({ count: count() }).from(fixturesTable).where(eq(fixturesTable.status, "upcoming"));
+
+  const walletTotals = await db
+    .select({
+      currency: walletsTable.currency,
+      total: sum(walletsTable.balance),
+    })
+    .from(walletsTable)
+    .groupBy(walletsTable.currency);
+
+  const depositTotals = await db
+    .select({
+      currency: kelpayDepositsTable.currency,
+      total: sum(kelpayDepositsTable.amount),
+    })
+    .from(kelpayDepositsTable)
+    .where(and(eq(kelpayDepositsTable.walletCredited, true), gte(kelpayDepositsTable.createdAt, startOfYesterday)))
+    .groupBy(kelpayDepositsTable.currency);
+
+  const balanceByCurrency = Object.fromEntries(walletTotals.map((r) => [r.currency, parseFloat(r.total ?? "0")]));
+  const depositsByCurrency = Object.fromEntries(depositTotals.map((r) => [r.currency, parseFloat(r.total ?? "0")]));
 
   res.json({
     totalUsers: totalUsers.count,
@@ -36,10 +60,25 @@ router.get("/admin/stats", requireAdminOrManager, async (_req, res): Promise<voi
     totalPayout: parseFloat(payout.total ?? "0"),
     totalActiveFixtures: activeFixtures.count,
     totalLiveFixtures: liveFixtures.count,
+    totalBalanceUSD: balanceByCurrency.USD ?? 0,
+    totalBalanceCDF: balanceByCurrency.CDF ?? 0,
+    depositsSinceYesterdayUSD: depositsByCurrency.USD ?? 0,
+    depositsSinceYesterdayCDF: depositsByCurrency.CDF ?? 0,
   });
 });
 
-router.get("/admin/recent-bets", requireAdminOrManager, async (_req, res): Promise<void> => {
+router.get("/admin/recent-bets", requireAdminOrManager, async (req: AuthRequest, res): Promise<void> => {
+  const sort = String(req.query.sort ?? "date_desc");
+  const from = typeof req.query.from === "string" && req.query.from ? new Date(`${req.query.from}T00:00:00`) : null;
+  const to = typeof req.query.to === "string" && req.query.to ? new Date(`${req.query.to}T23:59:59.999`) : null;
+  const orderBy = sort === "amount_desc" ? desc(betsTable.stake)
+    : sort === "amount_asc" ? asc(betsTable.stake)
+    : desc(betsTable.createdAt);
+  const where = and(
+    from ? gte(betsTable.createdAt, from) : undefined,
+    to ? lte(betsTable.createdAt, to) : undefined,
+  );
+
   const rows = await db
     .select({
       bet: betsTable,
@@ -53,8 +92,9 @@ router.get("/admin/recent-bets", requireAdminOrManager, async (_req, res): Promi
     })
     .from(betsTable)
     .leftJoin(usersTable, eq(usersTable.id, betsTable.userId))
-    .orderBy(desc(betsTable.createdAt))
-    .limit(10);
+    .where(where)
+    .orderBy(orderBy)
+    .limit(20);
 
   res.json(rows.map((r) => ({
     id: r.bet.id,
@@ -63,8 +103,85 @@ router.get("/admin/recent-bets", requireAdminOrManager, async (_req, res): Promi
     stake: parseFloat(r.bet.stake),
     totalOdds: parseFloat(r.bet.totalOdds),
     potentialWin: parseFloat(r.bet.potentialWin),
+    currency: r.bet.currency ?? "USD",
     status: r.bet.status,
     createdAt: r.bet.createdAt,
+    user: r.user,
+  })));
+});
+
+router.get("/admin/recent-wins", requireAdminOrManager, async (req: AuthRequest, res): Promise<void> => {
+  const sort = String(req.query.sort ?? "date_desc");
+  const from = typeof req.query.from === "string" && req.query.from ? new Date(`${req.query.from}T00:00:00`) : null;
+  const to = typeof req.query.to === "string" && req.query.to ? new Date(`${req.query.to}T23:59:59.999`) : null;
+  const orderBy = sort === "amount_desc" ? desc(betsTable.potentialWin)
+    : sort === "amount_asc" ? asc(betsTable.potentialWin)
+    : desc(betsTable.createdAt);
+
+  const rows = await db
+    .select({
+      bet: betsTable,
+      user: {
+        id: usersTable.id,
+        username: usersTable.username,
+        email: usersTable.email,
+        role: usersTable.role,
+        createdAt: usersTable.createdAt,
+      },
+    })
+    .from(betsTable)
+    .leftJoin(usersTable, eq(usersTable.id, betsTable.userId))
+    .where(and(eq(betsTable.status, "won"), from ? gte(betsTable.createdAt, from) : undefined, to ? lte(betsTable.createdAt, to) : undefined))
+    .orderBy(orderBy)
+    .limit(20);
+
+  res.json(rows.map((r) => ({
+    id: r.bet.id,
+    code: r.bet.code,
+    userId: r.bet.userId,
+    stake: parseFloat(r.bet.stake),
+    totalOdds: parseFloat(r.bet.totalOdds),
+    potentialWin: parseFloat(r.bet.potentialWin),
+    currency: r.bet.currency ?? "USD",
+    status: r.bet.status,
+    createdAt: r.bet.createdAt,
+    user: r.user,
+  })));
+});
+
+router.get("/admin/recent-deposits", requireAdminOrManager, async (req: AuthRequest, res): Promise<void> => {
+  const sort = String(req.query.sort ?? "date_desc");
+  const from = typeof req.query.from === "string" && req.query.from ? new Date(`${req.query.from}T00:00:00`) : null;
+  const to = typeof req.query.to === "string" && req.query.to ? new Date(`${req.query.to}T23:59:59.999`) : null;
+  const orderBy = sort === "amount_desc" ? desc(kelpayDepositsTable.amount)
+    : sort === "amount_asc" ? asc(kelpayDepositsTable.amount)
+    : desc(kelpayDepositsTable.createdAt);
+
+  const rows = await db
+    .select({
+      deposit: kelpayDepositsTable,
+      user: {
+        id: usersTable.id,
+        username: usersTable.username,
+        email: usersTable.email,
+      },
+    })
+    .from(kelpayDepositsTable)
+    .leftJoin(usersTable, eq(usersTable.id, kelpayDepositsTable.userId))
+    .where(and(eq(kelpayDepositsTable.walletCredited, true), from ? gte(kelpayDepositsTable.createdAt, from) : undefined, to ? lte(kelpayDepositsTable.createdAt, to) : undefined))
+    .orderBy(orderBy)
+    .limit(20);
+
+  res.json(rows.map((r) => ({
+    id: r.deposit.id,
+    depositId: r.deposit.depositId,
+    userId: r.deposit.userId,
+    amount: parseFloat(r.deposit.amount),
+    currency: r.deposit.currency,
+    phoneNumber: r.deposit.phoneNumber,
+    operator: r.deposit.operator,
+    status: r.deposit.status,
+    createdAt: r.deposit.createdAt,
     user: r.user,
   })));
 });

@@ -883,7 +883,11 @@ export const GetAdminStatsResponse = zod.object({
   "totalTurnover": zod.number(),
   "totalPayout": zod.number(),
   "totalActiveFixtures": zod.number(),
-  "totalLiveFixtures": zod.number()
+  "totalLiveFixtures": zod.number(),
+  "totalBalanceUSD": zod.number(),
+  "totalBalanceCDF": zod.number(),
+  "depositsSinceYesterdayUSD": zod.number(),
+  "depositsSinceYesterdayCDF": zod.number()
 })
 
 
