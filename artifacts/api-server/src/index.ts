@@ -42,6 +42,160 @@ server.on("error", (err) => {
   process.exit(1);
 });
 
+// Bootstrap the database/JWT state before accepting any request.
+async function bootstrap(): Promise<void> {
+  // Check for a saved custom DB URL and switch to it if present
+  try {
+    const customUrl = await getMetaSetting(CUSTOM_DB_KEY);
+    if (customUrl) {
+      switchDatabase(customUrl);
+      logger.info("Switched to custom database connection");
+    }
+  } catch (err) {
+    logger.warn({ err }, "Could not read custom DB setting — using default connection");
+  }
+
+  // Load JWT secret from DB (overrides env var; migrates env var into DB on first boot)
+  try {
+    const dbSecret = await getMetaSetting("jwt_secret");
+    if (dbSecret) {
+      setJwtSecret(dbSecret);
+      logger.info("JWT secret loaded from database");
+    } else if (process.env.JWT_SECRET) {
+      await setMetaSetting("jwt_secret", process.env.JWT_SECRET);
+      setJwtSecret(process.env.JWT_SECRET);
+      logger.info("JWT secret seeded from env var into database");
+    } else {
+      logger.warn("JWT_SECRET not configured — set it in Admin → Settings to enable authentication");
+    }
+  } catch (err) {
+    logger.warn({ err }, "Could not load JWT secret from DB — falling back to env var");
+  }
+
+  // Seed default lottery games (no-op if already seeded)
+  await seedLotteryGames();
+  await ensureUK49sLotteryLogos();
+  await ensureUK49sDrawTimes();
+  await ensureSouthAfricanLotteryLogos();
+  await ensureSouthAfricanLotteryGames();
+  await ensureUKNationalLotteryGames();
+  await ensureRussianGoslotoGames();
+  await ensureTheLotterInternationalGames();
+
+  // Live results/sync workers intentionally disabled to reduce external API load.
+
+  // Lottery web scraper — run every 5 minutes (with 2-min delay on first run)
+  setTimeout(() => {
+    runAllScrapers().catch((err) => logger.error({ err }, "Lottery scraper run failed"));
+    setInterval(() => {
+      runAllScrapers().catch((err) => logger.error({ err }, "Lottery scraper run failed"));
+    }, 5 * 60 * 1000);
+  }, 2 * 60 * 1000);
+
+  // Keep lottery next_draw_at current — advance stale dates to the nearest
+  // future pending draw every 10 minutes so games never show "Drawing now" indefinitely.
+  advanceLotteryNextDrawAt().catch(() => {});
+  setInterval(() => {
+    advanceLotteryNextDrawAt().catch(() => {});
+  }, 10 * 60 * 1000);
+
+  // Generate scheduled draws for the next 8 days on startup, then repeat
+  // every 7 days so there is always at least a week of draws ahead.
+  generateScheduledDraws(8)
+    .then((r) => logger.info(r, "Lottery draw schedule: initial generation complete"))
+    .catch((err) => logger.error({ err }, "Lottery draw schedule: initial generation failed"));
+
+  setInterval(() => {
+    generateScheduledDraws(8)
+      .then((r) => logger.info(r, "Lottery draw schedule: weekly refresh complete"))
+      .catch((err) => logger.error({ err }, "Lottery draw schedule: weekly refresh failed"));
+  }, 7 * 24 * 60 * 60 * 1000);
+}
+
+bootstrap()
+  .then(() => {
+    server.listen(port, () => logger.info({ port }, "Server listening"));
+  })
+  .catch((err) => {
+    logger.error({ err }, "Startup bootstrap failed");
+    process.exit(1);
+  });
+
+// ── Result sync helper ────────────────────────────────────────────────────────
+async function runSync() {
+  try {
+    const syncResult = await syncFixtureResults();
+    logger.info(syncResult, "Scheduled fixture sync finished");
+  } catch (err) {
+    logger.error({ err }, "Fixture sync failed");
+  }
+}
+
+// ── Auto-expire + auto-settle (runs every 5 min) ─────────────────────────────
+async function runAutoSettle() {
+  try {
+    const expired = await autoExpireFixtures();
+
+    if (expired.toFinished > 0) {
+      logger.info({ toFinished: expired.toFinished }, "Games just finished — syncing scores now");
+      await runSync();
+    }
+
+    const result = await autoSettleFinishedFixtures();
+    if (result.settled > 0) logger.info(result, "Auto-settle finished");
+  } catch (err) {
+    logger.error({ err }, "Auto-settle failed");
+  }
+}
+
+runAutoSettle();
+setInterval(runAutoSettle, 5 * 60 * 1000);
+
+// ── Old API data cleanup (every 24h, 2 min delay on first run) ───────────────
+async function runOldApiDataCleanup() {
+  try {
+    const result = await cleanupOldApiData();
+    if (result.deletedFixtures > 0) logger.info(result, "Old API data cleanup finished");
+  } catch (err) {
+    logger.error({ err }, "Old API data cleanup failed");
+  }
+}
+setTimeout(() => {
+  runOldApiDataCleanup();
+  setInterval(runOldApiDataCleanup, 24 * 60 * 60 * 1000);
+}, 2 * 60 * 1000);
+
+// ── Odds refresh (every 15 min, 60 s delay on first run) ─────────────────────
+async function runOddsRefresh() {
+  logger.info("Scheduled odds refresh starting");
+  try {
+    const result = await refreshAllUpcomingOdds();
+    logger.info(result, "Scheduled odds refresh finished");
+  } catch (err) {
+    logger.error({ err }, "Scheduled odds refresh failed");
+  }
+}
+
+setTimeout(() => {
+  runOddsRefresh();
+  setInterval(runOddsRefresh, 15 * 60 * 1000);
+}, 60_000);
+
+// ── Full fixture sync every 5 min ─────────────────────────────────────────────
+async function runFixtureSyncAndSettle() {
+  logger.info("Scheduled fixture sync starting");
+  try {
+    await runSync();
+    await autoSettleFinishedFixtures();
+  } catch (err) {
+    logger.error({ err }, "Scheduled fixture sync/settle failed");
+  }
+}
+
+setTimeout(() => {
+  runFixtureSyncAndSettle();
+  setInterval(runFixtureSyncAndSettle, 5 * 60 * 1000);
+}, 30_000);
 
 // ── Daily fixtures PDF (8:00 and 13:00) ──────────────────────────────────────
 // Tracks which slot (date + hour band) was last generated so we regenerate
