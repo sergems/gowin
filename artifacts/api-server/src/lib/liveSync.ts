@@ -30,6 +30,10 @@ function validOdd(v: any): boolean {
   return v != null && isFinite(Number(v)) && Number(v) > 1;
 }
 
+// Dedupe goal/period alerts across sync cycles (prevents repeated suspensions/refreshes).
+const lastGoalAlertKey = new Map<number, string>();
+const lastPeriodAlertKey = new Map<number, string>();
+
 async function buildLiveFixturesFromDb(): Promise<LiveFixture[]> {
   const dbFixtures = await db
     .select({
@@ -315,35 +319,48 @@ export async function syncLiveFixtures(): Promise<void> {
       if (!prev) continue;
 
       // Goal scored
-      if (
+      const scoreChanged =
         (f.scoreHome !== null && f.scoreHome !== (prev.scoreHome ?? 0)) ||
-        (f.scoreAway !== null && f.scoreAway !== (prev.scoreAway ?? 0))
-      ) {
-        logger.info(
-          { fixtureId: f.id, score: `${f.scoreHome}-${f.scoreAway}`, prev: `${prev.scoreHome}-${prev.scoreAway}` },
-          "LiveSync: goal detected — suspending cash-out and triggering odds refresh",
-        );
-        significantEvent = true;
-        cashOutSuspendIds.add(f.id);
+        (f.scoreAway !== null && f.scoreAway !== (prev.scoreAway ?? 0));
+      if (scoreChanged) {
+        const goalKey = `${f.scoreHome ?? 0}-${f.scoreAway ?? 0}`;
+        if (lastGoalAlertKey.get(f.id) !== goalKey) {
+          lastGoalAlertKey.set(f.id, goalKey);
+          logger.info(
+            { fixtureId: f.id, score: goalKey, prev: `${prev.scoreHome}-${prev.scoreAway}` },
+            "LiveSync: goal detected — suspending cash-out and triggering odds refresh",
+          );
+          significantEvent = true;
+          cashOutSuspendIds.add(f.id);
 
-        // 1UP/2UP live settlement: run asynchronously so it doesn't block sync
-        if (f.scoreHome !== null && f.scoreAway !== null && (f.sportName ?? "Football").toLowerCase() === "football") {
-          const sh = f.scoreHome, sa = f.scoreAway;
-          settleUpMarketBets(f.id, sh, sa).catch((err) => {
-            logger.warn({ err, fixtureId: f.id }, "LiveSync: 1UP/2UP settlement failed");
-          });
+          // 1UP/2UP live settlement: run asynchronously so it doesn't block sync
+          if (f.scoreHome !== null && f.scoreAway !== null && (f.sportName ?? "Football").toLowerCase() === "football") {
+            const sh = f.scoreHome, sa = f.scoreAway;
+            settleUpMarketBets(f.id, sh, sa).catch((err) => {
+              logger.warn({ err, fixtureId: f.id }, "LiveSync: 1UP/2UP settlement failed");
+            });
+          }
         }
       }
 
       // Halftime / second-half kick-off — odds reset; must suspend before new offer shows
       if (f.matchMinute !== prev.matchMinute) {
         if (f.matchMinute === "HT" || f.matchMinute === "2H") {
-          logger.info({ fixtureId: f.id, minute: f.matchMinute }, "LiveSync: period change — suspending cash-out and triggering odds refresh");
-          significantEvent = true;
-          cashOutSuspendIds.add(f.id);
+          const periodKey = String(f.matchMinute);
+          if (lastPeriodAlertKey.get(f.id) !== periodKey) {
+            lastPeriodAlertKey.set(f.id, periodKey);
+            logger.info({ fixtureId: f.id, minute: f.matchMinute }, "LiveSync: period change — suspending cash-out and triggering odds refresh");
+            significantEvent = true;
+            cashOutSuspendIds.add(f.id);
+          }
         }
       }
     }
+
+    // Cleanup dedupe keys for fixtures no longer live.
+    const liveIds = new Set(fixtures.map((f) => f.id));
+    for (const id of lastGoalAlertKey.keys()) if (!liveIds.has(id)) lastGoalAlertKey.delete(id);
+    for (const id of lastPeriodAlertKey.keys()) if (!liveIds.has(id)) lastPeriodAlertKey.delete(id);
 
     // Suspend cash-out immediately so the frontend shows "Recalculating…" while
     // syncLiveOdds fetches and writes fresh odds to the DB.

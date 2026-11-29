@@ -71,7 +71,17 @@ function resolveLeagueLogo(name: string, dbLogo: string | null): string | null {
   return LEAGUE_LOGO_OVERRIDES[key] ?? dbLogo;
 }
 
+let countriesCache: { at: number; data: any } | null = null;
+const COUNTRIES_CACHE_TTL_MS = 60_000;
+
 router.get("/football/countries", async (_req, res): Promise<void> => {
+  const now = Date.now();
+  if (countriesCache && now - countriesCache.at < COUNTRIES_CACHE_TTL_MS) {
+    res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=120");
+    res.json(countriesCache.data);
+    return;
+  }
+
   const [rows, featuredRows] = await Promise.all([
     db.execute(sql`
       SELECT
@@ -164,7 +174,10 @@ router.get("/football/countries", async (_req, res): Promise<void> => {
 
   const countries = Array.from(countriesMap.values()).sort((a, b) => a.name.localeCompare(b.name));
 
-  res.json({ featured, international, countries });
+  const data = { featured, international, countries };
+  countriesCache = { at: Date.now(), data };
+  res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=120");
+  res.json(data);
 });
 
 // ── Sports ──────────────────────────────────────────────────────────────────

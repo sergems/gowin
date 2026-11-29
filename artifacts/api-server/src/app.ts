@@ -112,8 +112,18 @@ app.use("/api", (_req, res) => {
 if (process.env.NODE_ENV === "production") {
   const frontendDist = join(process.cwd(), "artifacts/gowin/dist/public");
   if (existsSync(frontendDist)) {
-    app.use(express.static(frontendDist));
+    // Hashed build assets can be cached aggressively.
+    app.use("/assets", express.static(join(frontendDist, "assets"), {
+      maxAge: "365d",
+      immutable: true,
+    }));
+    // Other static files (icons, manifest, etc.) - short cache, no index.html auto-serve.
+    app.use(express.static(frontendDist, {
+      maxAge: "1h",
+      index: false,
+    }));
     app.get("/{*path}", (_req, res) => {
+      res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
       res.sendFile(join(frontendDist, "index.html"));
     });
   }
