@@ -33,7 +33,7 @@ const SiteSettingsContext = createContext<SiteSettingsContextValue>({
   maxWin: 1_000_000,
   t: (key) => key,
   formatCurrency: (amount) => `${Number(amount).toFixed(2)}`,
-  formatMoney: (amount, moneyCurrency = "USD") => moneyCurrency === "CDF" ? `${Math.round(Number(amount)).toLocaleString()} CDF` : `$${Number(amount).toFixed(2)}`,
+  formatMoney: (amount, moneyCurrency = "USD") => moneyCurrency === "CDF" ? `${Number(amount).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} CDF` : `$${Number(amount).toFixed(2)}`,
   formatCurrencyAt: (amount) => `${Number(amount).toFixed(2)}`,
   parseAmount: (amount) => Number(amount),
 });
@@ -66,7 +66,7 @@ export function SiteSettingsProvider({ children }: { children: ReactNode }) {
   const formatMoney = (amount: number | string, moneyCurrency: "USD" | "CDF" | string = "USD") => {
     const n = Number(amount);
     const safe = Number.isFinite(n) ? n : 0;
-    if (moneyCurrency === "CDF") return `${Math.round(safe).toLocaleString("fr-FR")} CDF`;
+    if (moneyCurrency === "CDF") return `${safe.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} CDF`;
     return `$${safe.toFixed(2)}`;
   };
   const formatCurrencyAt = (amount: number | string, rateOverride?: number | string | null) => {

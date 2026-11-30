@@ -66,7 +66,7 @@ const STATUS_VARIANT: Record<string, any> = {
 // ── Bet Verifier ──────────────────────────────────────────────────────────────
 function BetVerifier() {
   const { token } = useAuth();
-  const { formatCurrency, formatCurrencyAt, t } = useSiteSettings();
+  const { formatMoney, t } = useSiteSettings();
   const [code, setCode] = useState("");
   const [submitted, setSubmitted] = useState("");
 
@@ -139,14 +139,14 @@ function BetVerifier() {
                   </div>
                   <div>
                     <div className="text-xs text-muted-foreground">{t("admin.bets.col_stake")}</div>
-                    <div className="font-bold">{formatCurrency(Number(result.stake))}</div>
+                    <div className="font-bold">{formatMoney(Number(result.stake), result.currency || "USD")}</div>
                   </div>
                   <div>
                     <div className="text-xs text-muted-foreground">{result.status === "won" ? "Prize" : t("admin.bets.to_win")}</div>
                     <div className={`font-black ${result.status === "won" ? "text-sky-400" : ""}`}>
                       {result.status === "won" && result.prizeAmount != null
-                        ? formatCurrency(Number(result.prizeAmount))
-                        : formatCurrency(Number(result.potentialWin))}
+                        ? formatMoney(Number(result.prizeAmount), result.currency || "USD")
+                        : formatMoney(Number(result.potentialWin), result.currency || "USD")}
                     </div>
                   </div>
                   <div>
@@ -233,12 +233,12 @@ function BetVerifier() {
                   </div>
                   <div>
                     <div className="text-xs text-muted-foreground">{t("admin.bets.col_stake")}</div>
-                    <div className="font-bold">{formatCurrencyAt(Number(result.stake), result.exchangeRate)}</div>
+                    <div className="font-bold">{formatMoney(Number(result.stake), result.currency || "USD")}</div>
                   </div>
                   <div>
                     <div className="text-xs text-muted-foreground">{result.status === "won" ? t("admin.bets.won") : t("admin.bets.to_win")}</div>
                     <div className={`font-black ${result.status === "won" ? "text-primary" : ""}`}>
-                      {formatCurrencyAt(Number(result.potentialWin), result.exchangeRate)}
+                      {formatMoney(Number(result.potentialWin), result.currency || "USD")}
                     </div>
                   </div>
                   <div>
@@ -290,7 +290,7 @@ function BetVerifier() {
 
 // ── Main page ─────────────────────────────────────────────────────────────────
 export default function AdminBets() {
-  const { formatCurrency, formatCurrencyAt, t } = useSiteSettings();
+  const { formatMoney, t } = useSiteSettings();
   const { data, isLoading } = useListAllBets(undefined, { query: { queryKey: ["allBets"] } });
   const queryClient = useQueryClient();
   const { toast } = useToast();
@@ -357,9 +357,9 @@ export default function AdminBets() {
                     <TableCell className="text-muted-foreground text-sm">
                       {format(new Date(bet.createdAt), "MMM d, HH:mm")}
                     </TableCell>
-                    <TableCell className="text-right font-medium">{formatCurrencyAt(bet.stake, bet.exchangeRate)}</TableCell>
+                    <TableCell className="text-right font-medium">{formatMoney(bet.stake, bet.currency || "USD")}</TableCell>
                     <TableCell className="text-right text-muted-foreground">{bet.totalOdds.toFixed(2)}</TableCell>
-                    <TableCell className="text-right font-bold text-primary">{formatCurrencyAt(bet.potentialWin, bet.exchangeRate)}</TableCell>
+                    <TableCell className="text-right font-bold text-primary">{formatMoney(bet.potentialWin, bet.currency || "USD")}</TableCell>
                     <TableCell>
                       <Badge
                         variant={STATUS_VARIANT[bet.status] ?? "outline"}

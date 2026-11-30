@@ -465,10 +465,10 @@ export function BetSlipBody({ onClose, onToggle }: BetSlipBodyProps) {
                 inputMode="decimal"
                 className="w-24 h-8 text-right font-medium"
                 value={stakeInput}
-                placeholder={betCurrency === "CDF" ? "0" : "0.00"}
+                placeholder="0.00"
                 onChange={(e) => {
                   const raw = e.target.value;
-                  const pattern = betCurrency === "CDF" ? /^\d*$/ : /^\d*\.?\d*$/;
+                  const pattern = /^\d*\.?\d*$/;
                   if (raw === "" || pattern.test(raw)) {
                     setStakeInput(raw);
                     const parsed = parseFloat(raw);
@@ -477,7 +477,7 @@ export function BetSlipBody({ onClose, onToggle }: BetSlipBodyProps) {
                 }}
                 onBlur={() => {
                   if (stakeInput && !isNaN(parseFloat(stakeInput))) {
-                    setStakeInput(betCurrency === "CDF" ? String(Math.round(parseFloat(stakeInput))) : parseFloat(stakeInput).toFixed(2));
+                    setStakeInput(parseFloat(stakeInput).toFixed(2));
                   }
                 }}
               />

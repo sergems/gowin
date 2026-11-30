@@ -2429,10 +2429,9 @@ export function formatCurrencyValue(amount: number, currency: string, language: 
   // rate never silently displays amounts as zero — fall back to 1 (i.e. show USD figure).
   const validRate = Number.isFinite(exchangeRate) && exchangeRate > 0 ? exchangeRate : 1;
   const displayAmount = currency === "CDF" ? amount * validRate : amount;
-  const decimals = currency === "CDF" ? 0 : 2;
   const formatted = new Intl.NumberFormat(locale, {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
   }).format(displayAmount);
 
   if (currency === "USD") {

@@ -706,7 +706,7 @@ export default function AdminUsers() {
               </div>
               <div className="space-y-2">
                 <Label>{t("common.amount")} ({adjustCurrency})</Label>
-                <Input type="number" min="0.01" step={adjustCurrency === "CDF" ? "1" : "0.01"} value={amount} onChange={(e) => setAmount(e.target.value)} required />
+                <Input type="number" min="0.01" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} required />
               </div>
               <div className="space-y-2">
                 <Label>{t("admin.users.description_optional")}</Label>

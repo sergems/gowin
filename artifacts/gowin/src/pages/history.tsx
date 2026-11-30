@@ -366,7 +366,7 @@ interface LiveFixtureData {
 }
 
 export default function History() {
-  const { formatCurrency, formatCurrencyAt, currency, exchangeRate, t } = useSiteSettings();
+  const { formatCurrency, formatCurrencyAt, formatMoney, currency, exchangeRate, t } = useSiteSettings();
   const { shareBet, isSharing, replayBet } = useBetSlip();
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<"pending" | "won" | "lost" | "cashed_out">("pending");
@@ -502,7 +502,7 @@ export default function History() {
                     ticket={ticket}
                     isOpen={expanded.has(key)}
                     onToggle={() => toggle(key)}
-                    formatCurrencyFn={(amount) => formatCurrency(amount)}
+                    formatCurrencyFn={(amount) => formatMoney(amount, (ticket as any).currency || "USD")}
                   />
                 );
               }
@@ -560,8 +560,8 @@ export default function History() {
                         </div>
                         <div className={`font-black text-sm leading-none ${bet.status === "won" || bet.status === "cashed_out" ? "text-primary" : ""}`}>
                           {bet.status === "cashed_out" && bet.cashOutAmount != null
-                            ? formatCurrencyAt(Number(bet.cashOutAmount), bet.cashOutExchangeRate ?? bet.exchangeRate)
-                            : formatCurrencyAt(Number(bet.potentialWin), bet.exchangeRate)}
+                            ? formatMoney(Number(bet.cashOutAmount), (bet as any).currency || "USD")
+                            : formatMoney(Number(bet.potentialWin), (bet as any).currency || "USD")}
                         </div>
                       </div>
                     </div>
@@ -722,7 +722,7 @@ export default function History() {
                             <div className="flex gap-6">
                               <div>
                                 <div className="text-xs text-muted-foreground mb-0.5">{t("betslip.stake")}</div>
-                                <div className="font-bold">{formatCurrencyAt(Number(bet.stake), bet.exchangeRate)}</div>
+                                <div className="font-bold">{formatMoney(Number(bet.stake), (bet as any).currency || "USD")}</div>
                               </div>
                               <div>
                                 <div className="text-xs text-muted-foreground mb-0.5">{t("betslip.total_odds")}</div>
@@ -734,7 +734,7 @@ export default function History() {
                                 <div className="text-right">
                                   <div className="text-xs text-muted-foreground mb-0.5">{t("bets.cash_out_sacrificed")}</div>
                                   <div className="font-bold text-destructive">
-                                    {formatCurrencyAt(Math.max(0, Number(bet.potentialWin) - Number(bet.cashOutAmount ?? 0)), bet.cashOutExchangeRate ?? bet.exchangeRate)}
+                                    {formatMoney(Math.max(0, Number(bet.potentialWin) - Number(bet.cashOutAmount ?? 0)), (bet as any).currency || "USD")}
                                   </div>
                                 </div>
                               )}
@@ -748,8 +748,8 @@ export default function History() {
                                 </div>
                                 <div className={`font-black text-lg ${bet.status === "won" || bet.status === "cashed_out" ? "text-primary" : ""}`}>
                                   {bet.status === "cashed_out" && bet.cashOutAmount != null
-                                    ? formatCurrencyAt(Number(bet.cashOutAmount), bet.cashOutExchangeRate ?? bet.exchangeRate)
-                                    : formatCurrencyAt(Number(bet.potentialWin), bet.exchangeRate)}
+                                    ? formatMoney(Number(bet.cashOutAmount), (bet as any).currency || "USD")
+                                    : formatMoney(Number(bet.potentialWin), (bet as any).currency || "USD")}
                                 </div>
                               </div>
                               <button

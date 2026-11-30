@@ -165,6 +165,7 @@ router.get("/payout/ticket/:code", requirePayout, async (req: AuthRequest, res):
     ticketType: "lottery",
     lotteryTicket: {
       ...ticket,
+      currency: "USD",
       stake: parseFloat(ticket.stake as any),
       prizeAmount: ticket.prizeAmount ? parseFloat(ticket.prizeAmount as any) : null,
       potentialWin: ticket.potentialWin ? parseFloat(ticket.potentialWin as any) : null,

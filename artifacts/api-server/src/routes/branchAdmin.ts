@@ -377,6 +377,7 @@ router.get("/branch/bets/lookup/:code", requireBranchAdmin, async (req: AuthRequ
     stake: parseFloat(ticket.stake as any),
     potentialWin: ticket.potentialWin ? parseFloat(ticket.potentialWin as any) : null,
     prizeAmount: ticket.prizeAmount ? parseFloat(ticket.prizeAmount as any) : null,
+    currency: "USD",
     numbers: ticket.numbers,
     bonusNumbers: ticket.bonusNumbers,
     odds: ticket.odds,

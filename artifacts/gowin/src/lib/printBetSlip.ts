@@ -21,6 +21,7 @@ export interface PrintBetData {
   // live `exchangeRate` passed to printBetSlip so the receipt never drifts.
   exchangeRate?: number | string | null;
   branchName?: string | null;
+  currency?: "USD" | "CDF" | string | null;
 }
 
 export function printBetSlip(bet: PrintBetData, currency = "USD", exchangeRate = 1) {
@@ -28,29 +29,30 @@ export function printBetSlip(bet: PrintBetData, currency = "USD", exchangeRate =
   if (!win) return;
 
   const fmtOdds = (v: number | string) => Number(v).toFixed(2);
-  // All amounts on `bet` (stake/potentialWin) are stored in USD; when the active
-  // display currency is CDF, convert using the exchange rate before formatting —
-  // otherwise the raw USD figure gets mislabeled as CDF. Prefer the rate snapshot
-  // stored on the bet itself (locked at placement) over the live site-wide rate.
+  // Dual-wallet: amounts are stored in the bet's native currency. Legacy USD bets
+  // may still be displayed in site currency (CDF) using exchange rate conversion.
+  const nativeCurrency = bet.currency === "CDF" ? "CDF" : "USD";
   const rateToUse = bet.exchangeRate !== undefined && bet.exchangeRate !== null && Number(bet.exchangeRate) > 0
     ? Number(bet.exchangeRate)
     : exchangeRate;
   const validRate = Number.isFinite(rateToUse) && rateToUse > 0 ? rateToUse : 1;
   const fmtMoney = (v: number | string) => {
-    const displayAmount = currency === "CDF" ? Number(v) * validRate : Number(v);
-    if (currency === "CDF") {
+    const raw = Number(v);
+    const displayCurrency = nativeCurrency === "CDF" ? "CDF" : (currency === "CDF" ? "CDF" : "USD");
+    const displayAmount = nativeCurrency === "USD" && displayCurrency === "CDF" ? raw * validRate : raw;
+    if (displayCurrency === "CDF") {
       const formatted = new Intl.NumberFormat("en-US", {
-        minimumFractionDigits: 0, maximumFractionDigits: 0,
+        minimumFractionDigits: 2, maximumFractionDigits: 2,
       }).format(displayAmount);
       return `CDF ${formatted}`;
     }
     try {
       return new Intl.NumberFormat("en-US", {
-        style: "currency", currency,
+        style: "currency", currency: "USD",
         minimumFractionDigits: 2, maximumFractionDigits: 2,
       }).format(displayAmount);
     } catch {
-      return `${displayAmount.toFixed(2)} ${currency}`;
+      return `${displayAmount.toFixed(2)} USD`;
     }
   };
   const fmtDate = (s: string | Date) => {
@@ -178,7 +180,7 @@ export function printLotteryTicket(ticket: PrintLotteryTicketData, currency = "U
   const fmtMoney = (v: number) => {
     const displayAmount = currency === "CDF" ? v * validRate : v;
     if (currency === "CDF") {
-      return `CDF ${new Intl.NumberFormat("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(displayAmount)}`;
+      return `CDF ${new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(displayAmount)}`;
     }
     try {
       return new Intl.NumberFormat("en-US", { style: "currency", currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(displayAmount);
@@ -277,6 +279,7 @@ export function historyBetToPrintData(bet: any): PrintBetData {
     potentialWin: bet.potentialWin,
     exchangeRate: bet.exchangeRate ?? null,
     branchName: bet.branchName ?? null,
+    currency: bet.currency ?? "USD",
     selections: (bet.selections || []).map((sel: any) => ({
       fixtureName: sel.fixture
         ? `${sel.fixture.homeTeam?.name ?? "?"} vs ${sel.fixture.awayTeam?.name ?? "?"}`

@@ -10,6 +10,7 @@ interface Bet {
   id: number; code: string; stake: number; totalOdds: number; potentialWin: number;
   status: "pending" | "won" | "lost" | "void" | "cashed_out"; createdAt: string; selections: BetSelection[];
   exchangeRate?: number | null; cashOutAmount?: number | null; cashOutExchangeRate?: number | null;
+  currency?: string;
 }
 
 const STATUS_STYLE: Record<string, string> = {
@@ -21,7 +22,7 @@ const STATUS_STYLE: Record<string, string> = {
 
 export default function AgentBetsPage() {
   const { token } = useAuth();
-  const { formatCurrency, formatCurrencyAt, t } = useSiteSettings();
+  const { formatMoney, t } = useSiteSettings();
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
@@ -53,7 +54,11 @@ export default function AgentBetsPage() {
     return next;
   });
 
-  const totalStake = allBets.reduce((s, b) => s + b.stake, 0);
+  const stakeTotals = allBets.reduce<Record<string, number>>((acc, b) => {
+    const c = b.currency || "USD";
+    acc[c] = (acc[c] || 0) + b.stake;
+    return acc;
+  }, {});
   const pending = allBets.filter(b => b.status === "pending").length;
   const won = allBets.filter(b => b.status === "won").length;
 
@@ -64,14 +69,14 @@ export default function AgentBetsPage() {
         <h1 className="text-xl font-bold text-foreground flex items-center gap-2">
           <History className="w-5 h-5 text-primary" /> My Bets
         </h1>
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+        <div className="flex items-center gap-2 text-xs text-muted-foreground flex-wrap justify-end">
           <span>{allBets.length} total</span>
           <span>·</span>
           <span className="text-amber-400">{pending} pending</span>
           <span>·</span>
           <span className="text-primary">{won} won</span>
           <span>·</span>
-          <span>{formatCurrency(totalStake)} staked</span>
+          <span>{Object.entries(stakeTotals).map(([c, amt]) => formatMoney(amt, c)).join(" / ")} staked</span>
         </div>
       </div>
 
@@ -131,9 +136,9 @@ export default function AgentBetsPage() {
                         <span className="text-[10px] text-muted-foreground">{new Date(bet.createdAt).toLocaleDateString()} · {bet.selections.length} sel</span>
                       </div>
                     </div>
-                    <span className="text-xs font-semibold text-foreground text-right">{formatCurrencyAt(bet.stake, bet.exchangeRate)}</span>
+                    <span className="text-xs font-semibold text-foreground text-right">{formatMoney(bet.stake, bet.currency || "USD")}</span>
                     <span className="text-xs text-muted-foreground text-right">×{bet.totalOdds.toFixed(2)}</span>
-                    <span className="text-xs font-semibold text-primary text-right">{formatCurrencyAt(bet.potentialWin, bet.exchangeRate)}</span>
+                    <span className="text-xs font-semibold text-primary text-right">{formatMoney(bet.potentialWin, bet.currency || "USD")}</span>
                     <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border text-right ${STATUS_STYLE[bet.status]}`}>
                       {bet.status.charAt(0).toUpperCase() + bet.status.slice(1)}
                     </span>
