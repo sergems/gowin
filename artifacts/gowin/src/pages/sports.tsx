@@ -485,8 +485,39 @@ function LeagueBrowser({
 
 // ── Main page ─────────────────────────────────────────────────────────────────
 
+type SportsTab = "today" | "tomorrow" | "dayAfter" | "popular";
+
+const POPULAR_LEAGUE_PATTERNS = [
+  "premier league",
+  "la liga",
+  "serie a",
+  "bundesliga",
+  "ligue 1",
+  "uefa champions league",
+  "uefa europa league",
+  "uefa europa conference league",
+  "uefa conference league",
+];
+
+function isPopularLeague(name: string | null | undefined): boolean {
+  const n = (name ?? "").toLowerCase().trim();
+  if (!n) return false;
+  // avoid common false positives
+  if (n.includes("serie b") || n.includes("serie c") || n.includes("brasil") || n.includes("brazil")) return false;
+  if (n.includes("2. bundesliga") || n.includes("bundesliga 2") || n.includes("bundesliga ii")) return false;
+  if (n.includes("ligue 2")) return false;
+  return POPULAR_LEAGUE_PATTERNS.some((p) => n.includes(p));
+}
+
+function startOfUtcDay(d: Date): Date {
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 0, 0, 0, 0));
+}
+function endOfUtcDay(d: Date): Date {
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 23, 59, 59, 999));
+}
+
 export default function SportsPage() {
-  const { t } = useSiteSettings();
+  const { t, language } = useSiteSettings();
   const search = useSearch();
   const [, navigate] = useLocation();
   const params = new URLSearchParams(search);
@@ -496,6 +527,7 @@ export default function SportsPage() {
   const selectedSportName = params.get("sportName") ? decodeURIComponent(params.get("sportName")!) : null;
   // URLSearchParams.get() already decodes the value — do not decode again.
   const fromParam = params.get("from");
+  const [activeTab, setActiveTab] = useState<SportsTab>("today");
 
   // Fetch sports list so we can find football's ID for the default (no-param) view
   const { data: sportsData } = useListSports();
@@ -522,7 +554,7 @@ export default function SportsPage() {
   } else if (effectiveSportId) {
     // Default: Football view — filter by football's sport ID
     queryParams.sportId = effectiveSportId;
-    queryParams.limit = 50;
+    queryParams.limit = isDefaultFootballView ? 200 : 50;
   } else {
     queryParams.limit = 20;
   }
@@ -543,15 +575,26 @@ export default function SportsPage() {
   );
 
   const now = new Date();
-  // "Today" default view (no sport/league selected): only today's fixtures, and
-  // only ones that already have odds — fixtures without markets are excluded.
-  const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+  const todayStart = startOfUtcDay(now);
+  const todayEnd = endOfUtcDay(now);
+  const tomorrowStart = new Date(todayStart); tomorrowStart.setUTCDate(tomorrowStart.getUTCDate() + 1);
+  const tomorrowEnd = endOfUtcDay(tomorrowStart);
+  const dayAfterStart = new Date(todayStart); dayAfterStart.setUTCDate(dayAfterStart.getUTCDate() + 2);
+  const dayAfterEnd = endOfUtcDay(dayAfterStart);
+  const weekEnd = new Date(now); weekEnd.setDate(weekEnd.getDate() + 7);
+
+  const showDateTabs = isDefaultFootballView;
 
   const mainFixtures = (fixturesData?.fixtures ?? []).filter((f) => {
     const start = new Date(f.startTime);
     if (start <= now) return false;
-    if (isDefaultFootballView && start > endOfToday) return false;
-    return true;
+    if (!isDefaultFootballView) return true;
+
+    if (activeTab === "today") return start <= todayEnd;
+    if (activeTab === "tomorrow") return start >= tomorrowStart && start <= tomorrowEnd;
+    if (activeTab === "dayAfter") return start >= dayAfterStart && start <= dayAfterEnd;
+    // popular: next 7 days, major leagues only
+    return start <= weekEnd && isPopularLeague(f.league?.name);
   });
 
   const fixtures = [...mainFixtures].sort(
@@ -613,6 +656,35 @@ export default function SportsPage() {
         </div>
       </div>
 
+      {showDateTabs && (
+        <div className="flex gap-1.5 overflow-x-auto pb-1 -mx-1 px-1">
+          {([
+            ["today", t("sports.tab_today")],
+            ["tomorrow", t("sports.tab_tomorrow")],
+            ["dayAfter", t("sports.tab_day_after")],
+            ["popular", t("sports.tab_popular")],
+          ] as [SportsTab, string][]).map(([key, label]) => (
+            <button
+              key={key}
+              onClick={() => setActiveTab(key)}
+              className={`shrink-0 px-4 py-2 rounded-lg text-sm font-semibold border transition-colors ${
+                activeTab === key
+                  ? "bg-primary text-primary-foreground border-primary"
+                  : "bg-card border-border text-muted-foreground hover:text-foreground hover:border-primary/40"
+              }`}
+            >
+              {key === "popular" ? <span className="inline-flex items-center gap-1"><span aria-hidden="true">🔥</span>{label}</span> : label}
+            </button>
+          ))}
+          <Link
+            href="/"
+            className="shrink-0 px-4 py-2 rounded-lg text-sm font-semibold border transition-colors bg-card border-border text-muted-foreground hover:text-foreground hover:border-primary/40"
+          >
+            {t("sports.tab_more")}
+          </Link>
+        </div>
+      )}
+
       {/* League browser for non-football sports */}
       {showLeagueBrowser ? (
         <LeagueBrowser
@@ -621,7 +693,7 @@ export default function SportsPage() {
           onSelectLeague={handleSelectLeague}
         />
       ) : isLoading ? (
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
           {Array.from({ length: 6 }).map((_, i) => (
             <div key={i} className="h-36 rounded-xl bg-accent/40 animate-pulse" />
           ))}
@@ -652,14 +724,30 @@ export default function SportsPage() {
                 <div className="flex items-center gap-2 md:gap-3 mb-2 md:mb-3">
                   <div className="flex items-center gap-1.5 md:gap-2">
                     <CalendarDays className="w-3.5 h-3.5 md:w-4 md:h-4 text-primary" />
-                    <span className="font-bold text-xs md:text-sm">{utcDateLabel(dateKey)}</span>
+                    <span className="font-bold text-xs md:text-sm">
+                      {(() => {
+                        const dayNames = language === "fr"
+                          ? ["Dimanche","Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi"]
+                          : ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+                        const d = new Date(dateKey + "T12:00:00Z");
+                        const weekday = dayNames[d.getUTCDay()];
+                        const dd = String(d.getUTCDate()).padStart(2, "0");
+                        const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
+                        const yyyy = d.getUTCFullYear();
+                        const longDate = `${dd}/${mm}/${yyyy}`;
+                        if (activeTab === "today") return `${language === "fr" ? "Aujourd'hui" : "Today"} - ${weekday}`;
+                        if (activeTab === "tomorrow") return `${language === "fr" ? "Demain" : "Tomorrow"} - ${weekday}`;
+                        if (activeTab === "dayAfter") return `${weekday} - ${longDate}`;
+                        return utcDateLabel(dateKey, language);
+                      })()}
+                    </span>
                   </div>
                   <div className="flex-1 h-px bg-border/60" />
                   <span className="text-[10px] md:text-xs text-muted-foreground shrink-0">
                     {dayFixtures.length} match{dayFixtures.length !== 1 ? "es" : ""}
                   </span>
                 </div>
-                <div className="grid grid-cols-1 xl:grid-cols-2 gap-2 md:gap-4">
+                <div className="grid grid-cols-1 xl:grid-cols-3 gap-2 md:gap-4">
                   {dayFixtures.map((fixture) => (
                     <FixtureCard key={fixture.id} fixture={fixture} />
                   ))}

@@ -1,18 +1,22 @@
-const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const MONTHS_EN = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const MONTHS_FR = ["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
 const DAYS   = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
-const DAYS_LONG = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+const DAYS_LONG_EN = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+const DAYS_LONG_FR = ["Dimanche","Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi"];
 
 function pad(n: number): string {
   return String(n).padStart(2, "0");
 }
 
-function utcParts(iso: string) {
+function utcParts(iso: string, lang: "en" | "fr" = "en") {
   const d = new Date(iso);
+  const months = lang === "fr" ? MONTHS_FR : MONTHS_EN;
+  const daysLong = lang === "fr" ? DAYS_LONG_FR : DAYS_LONG_EN;
   return {
     dow:   DAYS[d.getUTCDay()],
-    dowLong: DAYS_LONG[d.getUTCDay()],
+    dowLong: daysLong[d.getUTCDay()],
     day:   d.getUTCDate(),
-    month: MONTHS[d.getUTCMonth()],
+    month: months[d.getUTCMonth()],
     monthNum: d.getUTCMonth(),
     year:  d.getUTCFullYear(),
     hh:    pad(d.getUTCHours()),
@@ -51,15 +55,17 @@ export function utcDateKey(iso: string): string {
 }
 
 /** Human-readable day label from a UTC date key */
-export function utcDateLabel(key: string): string {
+export function utcDateLabel(key: string, lang: "en" | "fr" = "en"): string {
   const today    = utcDateKey(new Date().toISOString());
   const tomorrow = utcDateKey(new Date(Date.now() + 86_400_000).toISOString());
-  if (key === today)    return "Today";
-  if (key === tomorrow) return "Tomorrow";
+  if (key === today)    return lang === "fr" ? "Aujourd'hui" : "Today";
+  if (key === tomorrow) return lang === "fr" ? "Demain" : "Tomorrow";
   const d = new Date(key + "T12:00:00Z");
-  const dow  = DAYS_LONG[d.getUTCDay()];
+  const daysLong = lang === "fr" ? DAYS_LONG_FR : DAYS_LONG_EN;
+  const months = lang === "fr" ? MONTHS_FR : MONTHS_EN;
+  const dow  = daysLong[d.getUTCDay()];
   const day  = d.getUTCDate();
-  const mon  = MONTHS[d.getUTCMonth()];
+  const mon  = months[d.getUTCMonth()];
   const year = d.getUTCFullYear();
   return `${dow}, ${day} ${mon} ${year}`;
 }

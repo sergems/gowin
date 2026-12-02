@@ -341,7 +341,7 @@ function SportFixtureView({
 }
 
 function FinishedSection() {
-  const { t } = useSiteSettings();
+  const { t, language } = useSiteSettings();
   const [selectedDaysAgo, setSelectedDaysAgo] = useState(0);
 
   const DAY_TABS = [
@@ -373,7 +373,7 @@ function FinishedSection() {
             {tab.label}
           </button>
         ))}
-        <span className="ml-auto text-xs text-muted-foreground self-center pr-1">{utcDateLabel(dateStr)}</span>
+        <span className="ml-auto text-xs text-muted-foreground self-center pr-1">{utcDateLabel(dateStr, language)}</span>
       </div>
 
       {isLoading ? (
