@@ -74,17 +74,22 @@ router.post("/branch/floats", requireBranchAdmin, async (req: AuthRequest, res):
     .limit(1);
   if (!agent) { res.status(400).json({ error: "Agent not found in this branch" }); return; }
 
-  // Check branch balance (single shared branch balance)
+  // Check branch balance for allocation currency
   const [branch] = await db.select().from(branchesTable).where(eq(branchesTable.id, branchId)).limit(1);
-  const currentBalance = parseFloat(branch?.balance as any ?? "0");
+  const currentUsd = parseFloat(branch?.balance as any ?? "0");
+  const currentCdf = parseFloat((branch as any)?.balanceCdf ?? "0");
+  const currentBalance = allocCurrency === "CDF" ? currentCdf : currentUsd;
   if (amount > currentBalance) {
-    res.status(400).json({ error: `Insufficient branch balance (${currentBalance.toFixed(2)} available)` });
+    res.status(400).json({ error: `Insufficient branch ${allocCurrency} balance (${currentBalance.toFixed(2)} available)` });
     return;
   }
 
-  // Deduct from branch
+  // Deduct from branch balance in allocation currency
+  const branchUpdate = allocCurrency === "CDF"
+    ? { balanceCdf: String(currentCdf - amount) }
+    : { balance: String(currentUsd - amount) };
   await db.update(branchesTable)
-    .set({ balance: String(currentBalance - amount) } as any)
+    .set(branchUpdate as any)
     .where(eq(branchesTable.id, branchId));
 
   // Check for an existing open allocation for this agent on the same shift date/currency
@@ -235,9 +240,13 @@ router.post("/branch/floats/:id/cashup", requireBranchAdmin, async (req: AuthReq
 
   // Credit branch balance with Expected Return (Opening Float − Cash Collected)
   const [branch] = await db.select().from(branchesTable).where(eq(branchesTable.id, branchId)).limit(1);
-  const currentBalance = parseFloat(branch?.balance as any ?? "0");
+  const currentUsd = parseFloat(branch?.balance as any ?? "0");
+  const currentCdf = parseFloat((branch as any)?.balanceCdf ?? "0");
+  const branchCredit = allocCurrency === "CDF"
+    ? { balanceCdf: String((currentCdf + expectedReturn).toFixed(2)) }
+    : { balance: String((currentUsd + expectedReturn).toFixed(2)) };
   await db.update(branchesTable)
-    .set({ balance: String((currentBalance + expectedReturn).toFixed(2)) } as any)
+    .set(branchCredit as any)
     .where(eq(branchesTable.id, branchId));
 
   // Debit agent's wallet by Expected Return (mirrors the branch credit)
@@ -369,6 +378,8 @@ router.get("/admin/branches/:id/cashup-summary", requireAdminOrManager, async (r
 
   res.json({
     balance: parseFloat(branch.balance as any ?? "0"),
+    balanceUsd: parseFloat(branch.balance as any ?? "0"),
+    balanceCdf: parseFloat((branch as any).balanceCdf ?? "0"),
     todayAllocated: todayFloats.reduce((s, f) => s + parseFloat(f.amount as any), 0),
     openShifts: todayFloats.filter(f => f.status === "open").length,
     recentVariances: recentSessions.map(s => parseFloat(s.variance as any)),

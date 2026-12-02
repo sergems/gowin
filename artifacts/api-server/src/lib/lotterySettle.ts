@@ -15,7 +15,6 @@ import { DEFAULT_PAYOUT_CONFIG } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
 import type { PayoutConfig } from "@workspace/db";
 import { logger } from "./logger";
-import { getUsdToCdfRate } from "./exchangeRate";
 
 export function parseOdds(odds: string): number {
   if (!odds || odds.toLowerCase() === "jackpot") return 0; // handled separately
@@ -141,8 +140,7 @@ export async function settleLotteryDraw(
     let prizeAmount = 0;
     if (effectiveOdds) {
       if (effectiveOdds.toLowerCase() === "jackpot") {
-        const usdJackpot = parseFloat(row.draw.jackpot ?? "0");
-        prizeAmount = ticketCurrency === "CDF" ? usdJackpot * await getUsdToCdfRate() : usdJackpot;
+        prizeAmount = parseFloat(row.draw.jackpot ?? "0");
       } else {
         prizeAmount = stake * parseOdds(effectiveOdds);
       }

@@ -20,7 +20,7 @@ interface CashUpSession {
   currency?: "USD" | "CDF";
   shiftDate: string; shiftLabel: string; notes: string | null; createdAt: string;
 }
-interface BranchInfo { id: number; name: string; balance: number | string; }
+interface BranchInfo { id: number; name: string; balance: number | string; balanceCdf?: number | string; }
 
 async function apiFetch(path: string, method: string, body: object | null, token: string | null) {
   const res = await fetch(path, {
@@ -87,7 +87,9 @@ export default function CashUpPage() {
   const sessions: CashUpSession[] = historyData?.sessions ?? [];
   const openFloats = floats.filter(f => f.status === "open");
   const closedFloats = floats.filter(f => f.status === "cashed_up");
-  const branchBalance = parseFloat(String(branchInfo?.balance ?? "0"));
+  const branchBalanceUsd = parseFloat(String(branchInfo?.balance ?? "0"));
+  const branchBalanceCdf = parseFloat(String(branchInfo?.balanceCdf ?? "0"));
+  const branchBalance = allocForm.currency === "CDF" ? branchBalanceCdf : branchBalanceUsd;
 
   const stats = useMemo(() => ({
     totalAllocated: floats.reduce((s, f) => s + f.amount, 0),
@@ -169,7 +171,8 @@ export default function CashUpPage() {
         <div className="flex items-center gap-2">
           <div className="bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-1.5 text-right">
             <p className="text-[10px] text-zinc-500">Branch Balance</p>
-            <p className="text-sm font-black text-emerald-400">{formatCurrency(branchBalance)}</p>
+            <p className="text-sm font-black text-emerald-400">{formatMoney(branchBalanceUsd, "USD")}</p>
+            <p className="text-xs font-bold text-amber-400">{formatMoney(branchBalanceCdf, "CDF")}</p>
           </div>
           <input type="date" value={shiftDate} onChange={e => setShiftDate(e.target.value)}
             className="bg-zinc-800 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500" />
@@ -317,8 +320,8 @@ export default function CashUpPage() {
               <button onClick={() => setShowAllocate(false)} className="text-zinc-400 hover:text-white"><X className="w-4 h-4" /></button>
             </div>
             <div className="bg-zinc-800 rounded-lg px-3 py-1.5 mb-3 text-xs flex justify-between">
-              <span className="text-zinc-400">Branch balance</span>
-              <span className="font-bold text-emerald-400">{formatCurrency(branchBalance)}</span>
+              <span className="text-zinc-400">Branch balance ({allocForm.currency})</span>
+              <span className={`font-bold ${allocForm.currency === "CDF" ? "text-amber-400" : "text-emerald-400"}`}>{formatMoney(branchBalance, allocForm.currency)}</span>
             </div>
             <form onSubmit={handleAllocate} className="space-y-3">
               <div>

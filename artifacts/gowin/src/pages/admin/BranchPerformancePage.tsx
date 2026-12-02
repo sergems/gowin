@@ -16,6 +16,8 @@ interface Branch {
   country: string;
   status: "active" | "suspended";
   balance: number;
+  balanceUsd?: number;
+  balanceCdf?: number;
 }
 
 interface PerformanceData {
@@ -72,7 +74,7 @@ function MiniBarChart({ data }: { data: { date: string; revenue: number }[] }) {
 }
 
 export default function BranchPerformancePage() {
-  const { formatCurrency, t } = useSiteSettings();
+  const { formatCurrency, formatMoney, t } = useSiteSettings();
   const [selectedBranchId, setSelectedBranchId] = useState<number | null>(null);
 
   const { data: branchesData, isLoading: branchesLoading } = useQuery({
@@ -167,7 +169,8 @@ export default function BranchPerformancePage() {
             </div>
             <div className="ml-auto text-right hidden sm:block">
               <p className="text-[10px] text-zinc-500 uppercase tracking-widest">Balance</p>
-              <p className="text-lg font-black text-emerald-400">{formatCurrency(perf.branch.balance)}</p>
+              <p className="text-sm font-black text-emerald-400">{formatMoney(perf.branch.balanceUsd ?? perf.branch.balance, "USD")}</p>
+              <p className="text-xs font-bold text-amber-400">{formatMoney(perf.branch.balanceCdf ?? 0, "CDF")}</p>
             </div>
           </div>
 

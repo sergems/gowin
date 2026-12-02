@@ -56,7 +56,7 @@ const STATUS_STYLES: Record<string, { cls: string; icon: typeof Ticket; labelKey
 };
 
 function TicketCard({ ticket }: { ticket: LotteryTicket }) {
-  const { formatCurrency, currency, exchangeRate, t } = useSiteSettings();
+  const { formatCurrency, formatMoney, currency, exchangeRate, t } = useSiteSettings();
   const status = STATUS_STYLES[ticket.status] ?? STATUS_STYLES.pending!;
   const StatusIcon = status.icon;
   const statusLabel = t(status.labelKey as any);
@@ -162,12 +162,12 @@ function TicketCard({ ticket }: { ticket: LotteryTicket }) {
         <div className="pt-2 border-t border-border/30 space-y-2">
           <div className="flex items-center justify-between">
             <div className="text-xs text-muted-foreground">
-              Stake: <span className="text-foreground font-medium">{formatCurrency(ticket.stake)}</span>
+              Stake: <span className="text-foreground font-medium">{formatMoney(ticket.stake, (ticket as any).currency || "USD")}</span>
               {draw && <span className="ml-2">· {t("lottery.draw_date_label")} {format(new Date(draw.drawDate), "PP")}</span>}
             </div>
             {ticket.status === "won" && ticket.prizeAmount && (
               <span className="text-sm font-black text-primary">
-                +{formatCurrency(ticket.prizeAmount)}
+                +{formatMoney(ticket.prizeAmount, (ticket as any).currency || "USD")}
               </span>
             )}
           </div>
@@ -187,7 +187,7 @@ function TicketCard({ ticket }: { ticket: LotteryTicket }) {
                 potentialWin: null,
                 prizeAmount: ticket.prizeAmount ?? null,
                 branchName: ticket.branchName ?? null,
-              }, currency, exchangeRate);
+              }, ((ticket as any).currency || currency) as any, exchangeRate);
             }}
             className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground border border-border/50 rounded-md px-3 py-1.5 hover:bg-accent transition-colors w-full justify-center"
           >

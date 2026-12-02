@@ -6,7 +6,7 @@ import { eq, desc, and, count, sql, gt } from "drizzle-orm";
 import { requireAuth, requireAdmin, type AuthRequest } from "../middlewares/auth";
 import type { PayoutConfig } from "@workspace/db";
 import { settleLotteryDraw } from "../lib/lotterySettle";
-import { getUsdToCdfRate } from "../lib/exchangeRate";
+
 
 const router = Router();
 
@@ -214,10 +214,9 @@ router.post("/lottery/tickets", requireAuth, async (req: AuthRequest, res): Prom
     res.status(400).json({ error: "Invalid stake amount" });
     return;
   }
-  const rate = ticketCurrency === "CDF" ? await getUsdToCdfRate() : 1;
-  const minStake = parseFloat(game.minStake) * rate;
-  const maxStake = parseFloat(game.maxStake) * rate;
-  const maxPayout = parseFloat(game.maxPayout) * rate;
+  const minStake = parseFloat(game.minStake);
+  const maxStake = parseFloat(game.maxStake);
+  const maxPayout = parseFloat(game.maxPayout);
   if (stakeAmount < minStake) {
     res.status(400).json({ error: `Minimum stake is ${minStake.toFixed(2)} ${ticketCurrency}` });
     return;
@@ -294,7 +293,7 @@ router.post("/lottery/tickets", requireAuth, async (req: AuthRequest, res): Prom
   // Calculate potential win
   let potentialWin: number;
   if (oddsStr.toLowerCase() === "jackpot") {
-    potentialWin = parseFloat(game.jackpot) * rate;
+    potentialWin = parseFloat(game.jackpot);
   } else {
     const parts = oddsStr.split("/");
     const num = parseFloat(parts[0] ?? "0");

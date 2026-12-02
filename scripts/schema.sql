@@ -289,6 +289,7 @@ CREATE TABLE public.branches (
     email text NOT NULL,
     status public.branch_status DEFAULT 'active'::public.branch_status NOT NULL,
     balance numeric(15,2) DEFAULT '0'::numeric NOT NULL,
+    balance_cdf numeric(15,2) DEFAULT '0'::numeric NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL
 );
 

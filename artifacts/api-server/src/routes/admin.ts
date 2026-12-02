@@ -290,7 +290,7 @@ router.get("/admin/branches/:id/performance", requireAdminOrManager, async (req:
   }));
 
   res.json({
-    branch: { id: branch.id, name: branch.name, code: branch.code, city: branch.city, country: branch.country, status: branch.status, balance: parseFloat(branch.balance as any) },
+    branch: { id: branch.id, name: branch.name, code: branch.code, city: branch.city, country: branch.country, status: branch.status, balance: parseFloat(branch.balance as any), balanceUsd: parseFloat(branch.balance as any), balanceCdf: parseFloat((branch as any).balanceCdf ?? "0") },
     kpis: {
       totalAgents: totalAgents.count,
       activeAgents: activeAgents.count,

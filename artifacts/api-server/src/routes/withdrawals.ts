@@ -314,14 +314,19 @@ router.patch("/admin/withdrawals/:id", requireAdminOrManager, async (req: AuthRe
     }
   }
 
-  // If a payout claim is marked paid, credit the branch balance
+  // If a payout claim is marked paid, credit the branch balance in withdrawal currency
   if (status === "paid" && withdrawal.branchId) {
     const [branch] = await db.select().from(branchesTable).where(eq(branchesTable.id, withdrawal.branchId)).limit(1);
     if (branch) {
-      const newBranchBalance = (parseFloat(branch.balance as any) + parseFloat(withdrawal.amount)).toFixed(2);
+      const wCurrency = (withdrawal.currency ?? "USD") === "CDF" ? "CDF" : "USD";
+      const currentUsd = parseFloat(branch.balance as any ?? "0");
+      const currentCdf = parseFloat((branch as any).balanceCdf ?? "0");
+      const update = wCurrency === "CDF"
+        ? { balanceCdf: String(currentCdf + parseFloat(withdrawal.amount)) }
+        : { balance: String(currentUsd + parseFloat(withdrawal.amount)) };
       await db
         .update(branchesTable)
-        .set({ balance: newBranchBalance } as any)
+        .set(update as any)
         .where(eq(branchesTable.id, withdrawal.branchId));
     }
   }

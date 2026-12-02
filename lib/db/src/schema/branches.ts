@@ -14,7 +14,9 @@ export const branchesTable = pgTable("branches", {
   phone: text("phone").notNull(),
   email: text("email").notNull(),
   status: branchStatusEnum("status").notNull().default("active"),
+  /** USD branch balance (legacy column name kept for compatibility) */
   balance: numeric("balance", { precision: 15, scale: 2 }).notNull().default("0"),
+  balanceCdf: numeric("balance_cdf", { precision: 15, scale: 2 }).notNull().default("0"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

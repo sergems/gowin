@@ -133,9 +133,9 @@ function fmtOdds(odds: string | undefined): string {
   return `${odds}`;
 }
 
-function computePotentialWin(oddsStr: string | undefined, stake: number, jackpot: number, rate = 1): number {
+function computePotentialWin(oddsStr: string | undefined, stake: number, jackpot: number): number {
   if (!oddsStr) return 0;
-  if (oddsStr.toLowerCase() === "jackpot") return jackpot * rate;
+  if (oddsStr.toLowerCase() === "jackpot") return jackpot;
   return stake * parseOdds(oddsStr);
 }
 
@@ -461,7 +461,7 @@ function PayoutTable({ game }: { game: LotteryGameDetail }) {
 export default function LotteryGame() {
   const { gameId: slug } = useParams<{ gameId: string }>();
   const { user } = useAuth();
-  const { formatCurrency, formatMoney, exchangeRate, t } = useSiteSettings();
+  const { formatMoney, t } = useSiteSettings();
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -581,12 +581,11 @@ export default function LotteryGame() {
     }
   }
 
-  const rate = ticketCurrency === "CDF" ? exchangeRate : 1;
-  const minStake = (game?.minStake ?? 1) * rate;
-  const maxStake = (game?.maxStake ?? 100) * rate;
+  const minStake = game?.minStake ?? 1;
+  const maxStake = game?.maxStake ?? 100;
   const stakeAmount = parseFloat(stake) || 0;
   const potentialWin = game && oddsStr && stakeAmount > 0
-    ? computePotentialWin(oddsStr, stakeAmount, game.jackpot, rate)
+    ? computePotentialWin(oddsStr, stakeAmount, game.jackpot)
     : 0;
 
   const isJackpot = oddsStr?.toLowerCase() === "jackpot";

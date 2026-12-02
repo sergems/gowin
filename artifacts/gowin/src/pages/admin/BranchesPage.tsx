@@ -23,6 +23,7 @@ interface Branch {
   email: string;
   status: "active" | "suspended";
   balance: number | string;
+  balanceCdf?: number | string;
   createdAt: string;
   agentCount: number;
 }
@@ -49,7 +50,7 @@ const ROLE_META: Record<string, { label: string; color: string; icon: typeof Shi
 };
 
 function MembersList({ branchId, token }: { branchId: number; token: string | null }) {
-  const { formatCurrency, t } = useSiteSettings();
+  const { formatCurrency, formatMoney, t } = useSiteSettings();
   const { data, isLoading } = useQuery<{ members: BranchMember[] }>({
     queryKey: ["branch-members", branchId],
     queryFn: () => fetch(`/api/admin/branches/${branchId}/members`, {
@@ -149,7 +150,7 @@ function MembersList({ branchId, token }: { branchId: number; token: string | nu
 export default function BranchesPage() {
   const qc = useQueryClient();
   const { token } = useAuth();
-  const { formatCurrency, t } = useSiteSettings();
+  const { formatCurrency, formatMoney, t } = useSiteSettings();
   const confirm = useConfirm();
   const [showCreate, setShowCreate] = useState(false);
   const [editBranch, setEditBranch] = useState<Branch | null>(null);
@@ -161,10 +162,12 @@ export default function BranchesPage() {
   const [creditBranch, setCreditBranch] = useState<Branch | null>(null);
   const [creditAmount, setCreditAmount] = useState("");
   const [creditNotes, setCreditNotes] = useState("");
+  const [creditCurrency, setCreditCurrency] = useState<"USD" | "CDF">("USD");
   const [creditLoading, setCreditLoading] = useState(false);
   const [debitBranch, setDebitBranch] = useState<Branch | null>(null);
   const [debitAmount, setDebitAmount] = useState("");
   const [debitNotes, setDebitNotes] = useState("");
+  const [debitCurrency, setDebitCurrency] = useState<"USD" | "CDF">("USD");
   const [debitLoading, setDebitLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -326,7 +329,8 @@ export default function BranchesPage() {
               <div className="mx-5 mb-4 grid grid-cols-2 divide-x divide-card bg-card/40 border border-card rounded-xl overflow-hidden">
                 <div className="px-4 py-3">
                   <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-widest mb-0.5">Balance</p>
-                  <p className="text-lg font-black text-primary leading-none">{formatCurrency(parseFloat(String(b.balance ?? "0")))}</p>
+                  <p className="text-sm font-black text-emerald-400 leading-none">{formatMoney(parseFloat(String(b.balance ?? "0")), "USD")}</p>
+                  <p className="text-xs font-bold text-amber-400 leading-none mt-1">{formatMoney(parseFloat(String(b.balanceCdf ?? "0")), "CDF")}</p>
                 </div>
                 <div className="px-4 py-3">
                   <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-widest mb-0.5">Members</p>
@@ -337,14 +341,14 @@ export default function BranchesPage() {
               {/* ── Action row ── */}
               <div className="px-5 pb-5 grid grid-cols-4 gap-2">
                 <button
-                  onClick={() => { setCreditBranch(b); setCreditAmount(""); setCreditNotes(""); setError(""); }}
+                  onClick={() => { setCreditBranch(b); setCreditAmount(""); setCreditNotes(""); setCreditCurrency("USD"); setError(""); }}
                   className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-primary/10 hover:bg-primary/20 text-primary text-xs font-semibold transition-all border border-primary/20 hover:border-primary/40"
                 >
                   <ArrowUpCircle className="w-3.5 h-3.5" />
                   {t("branches.credit")}
                 </button>
                 <button
-                  onClick={() => { setDebitBranch(b); setDebitAmount(""); setDebitNotes(""); setError(""); }}
+                  onClick={() => { setDebitBranch(b); setDebitAmount(""); setDebitNotes(""); setDebitCurrency("USD"); setError(""); }}
                   className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 text-xs font-semibold transition-all border border-red-500/20 hover:border-red-500/40"
                 >
                   <ArrowDownCircle className="w-3.5 h-3.5" />
@@ -432,9 +436,16 @@ export default function BranchesPage() {
           <div className="bg-accent/30 border border-border rounded-2xl p-6 w-full max-w-md">
             <h2 className="text-xl font-bold text-foreground mb-1">{t("branches.credit_title")}</h2>
             <p className="text-sm text-muted-foreground mb-1">{t("branches.branch_label")}: <span className="text-foreground font-medium">{creditBranch.name}</span></p>
-            <p className="text-sm text-muted-foreground mb-4">{t("branches.current_balance")}: <span className="text-primary font-bold">{formatCurrency(parseFloat(String(creditBranch.balance ?? "0")))}</span></p>
+            <p className="text-sm text-muted-foreground mb-1">{t("branches.current_balance")}: <span className="text-emerald-400 font-bold">{formatMoney(parseFloat(String(creditBranch.balance ?? "0")), "USD")}</span> · <span className="text-amber-400 font-bold">{formatMoney(parseFloat(String((creditBranch as any).balanceCdf ?? "0")), "CDF")}</span></p>
             {error && <p className="text-red-400 text-sm mb-3 bg-red-900/20 rounded-lg px-3 py-2">{error}</p>}
             <div className="space-y-3">
+              <div>
+                <label className="text-xs text-muted-foreground mb-1 block">Currency</label>
+                <select value={creditCurrency} onChange={e => setCreditCurrency(e.target.value as "USD" | "CDF")} className="w-full bg-card border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary">
+                  <option value="USD">USD</option>
+                  <option value="CDF">CDF</option>
+                </select>
+              </div>
               <div>
                 <label className="text-xs text-muted-foreground mb-1 block">{t("branches.amount")}</label>
                 <input
@@ -473,6 +484,7 @@ export default function BranchesPage() {
                   try {
                     await api.post(`/api/admin/branches/${creditBranch.id}/credit`, {
                       amount: parseFloat(creditAmount),
+                      currency: creditCurrency,
                       notes: creditNotes || undefined,
                     });
                     qc.invalidateQueries({ queryKey: ["admin-branches"] });
@@ -499,9 +511,16 @@ export default function BranchesPage() {
           <div className="bg-accent/30 border border-border rounded-2xl p-6 w-full max-w-md">
             <h2 className="text-xl font-bold text-foreground mb-1">{t("branches.debit_title")}</h2>
             <p className="text-sm text-muted-foreground mb-1">{t("branches.branch_label")}: <span className="text-foreground font-medium">{debitBranch.name}</span></p>
-            <p className="text-sm text-muted-foreground mb-4">{t("branches.current_balance")}: <span className="text-primary font-bold">{formatCurrency(parseFloat(String(debitBranch.balance ?? "0")))}</span></p>
+            <p className="text-sm text-muted-foreground mb-1">{t("branches.current_balance")}: <span className="text-emerald-400 font-bold">{formatMoney(parseFloat(String(debitBranch.balance ?? "0")), "USD")}</span> · <span className="text-amber-400 font-bold">{formatMoney(parseFloat(String((debitBranch as any).balanceCdf ?? "0")), "CDF")}</span></p>
             {error && <p className="text-red-400 text-sm mb-3 bg-red-900/20 rounded-lg px-3 py-2">{error}</p>}
             <div className="space-y-3">
+              <div>
+                <label className="text-xs text-muted-foreground mb-1 block">Currency</label>
+                <select value={debitCurrency} onChange={e => setDebitCurrency(e.target.value as "USD" | "CDF")} className="w-full bg-card border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:border-red-500">
+                  <option value="USD">USD</option>
+                  <option value="CDF">CDF</option>
+                </select>
+              </div>
               <div>
                 <label className="text-xs text-muted-foreground mb-1 block">{t("branches.amount")}</label>
                 <input
@@ -540,6 +559,7 @@ export default function BranchesPage() {
                   try {
                     await api.post(`/api/admin/branches/${debitBranch.id}/debit`, {
                       amount: parseFloat(debitAmount),
+                      currency: debitCurrency,
                       notes: debitNotes || undefined,
                     });
                     qc.invalidateQueries({ queryKey: ["admin-branches"] });

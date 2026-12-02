@@ -228,6 +228,7 @@ router.post("/admin/branches/:id/credit", requireAdmin, async (req, res): Promis
   if (isNaN(id)) { res.status(400).json({ error: "Invalid branch ID" }); return; }
 
   const amount = parseFloat(req.body.amount);
+  const currency: "USD" | "CDF" = req.body.currency === "CDF" ? "CDF" : "USD";
   if (isNaN(amount) || amount <= 0) {
     res.status(400).json({ error: "Amount must be a positive number" });
     return;
@@ -236,13 +237,17 @@ router.post("/admin/branches/:id/credit", requireAdmin, async (req, res): Promis
   const [branch] = await db.select().from(branchesTable).where(eq(branchesTable.id, id)).limit(1);
   if (!branch) { res.status(404).json({ error: "Branch not found" }); return; }
 
-  const newBalance = (parseFloat(branch.balance) + amount).toFixed(2);
+  const currentUsd = parseFloat(branch.balance as any ?? "0");
+  const currentCdf = parseFloat((branch as any).balanceCdf ?? "0");
+  const update = currency === "CDF"
+    ? { balanceCdf: String(currentCdf + amount) }
+    : { balance: String(currentUsd + amount) };
   const [updated] = await db.update(branchesTable)
-    .set({ balance: newBalance })
+    .set(update as any)
     .where(eq(branchesTable.id, id))
     .returning();
 
-  res.json({ branch: updated, credited: amount });
+  res.json({ branch: updated, credited: amount, currency });
 });
 
 // ── POST /admin/branches/:id/debit — remove funds from branch balance ────────
@@ -251,6 +256,7 @@ router.post("/admin/branches/:id/debit", requireAdmin, async (req, res): Promise
   if (isNaN(id)) { res.status(400).json({ error: "Invalid branch ID" }); return; }
 
   const amount = parseFloat(req.body.amount);
+  const currency: "USD" | "CDF" = req.body.currency === "CDF" ? "CDF" : "USD";
   if (isNaN(amount) || amount <= 0) {
     res.status(400).json({ error: "Amount must be a positive number" });
     return;
@@ -259,19 +265,23 @@ router.post("/admin/branches/:id/debit", requireAdmin, async (req, res): Promise
   const [branch] = await db.select().from(branchesTable).where(eq(branchesTable.id, id)).limit(1);
   if (!branch) { res.status(404).json({ error: "Branch not found" }); return; }
 
-  const currentBalance = parseFloat(branch.balance);
+  const currentUsd = parseFloat(branch.balance as any ?? "0");
+  const currentCdf = parseFloat((branch as any).balanceCdf ?? "0");
+  const currentBalance = currency === "CDF" ? currentCdf : currentUsd;
   if (amount > currentBalance) {
-    res.status(400).json({ error: "Insufficient branch balance" });
+    res.status(400).json({ error: `Insufficient branch ${currency} balance` });
     return;
   }
 
-  const newBalance = (currentBalance - amount).toFixed(2);
+  const update = currency === "CDF"
+    ? { balanceCdf: String(currentCdf - amount) }
+    : { balance: String(currentUsd - amount) };
   const [updated] = await db.update(branchesTable)
-    .set({ balance: newBalance })
+    .set(update as any)
     .where(eq(branchesTable.id, id))
     .returning();
 
-  res.json({ branch: updated, debited: amount });
+  res.json({ branch: updated, debited: amount, currency });
 });
 
 // ── PATCH /admin/users/:id/assign-branch — assign/update user branch & role ──
