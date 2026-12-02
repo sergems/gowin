@@ -26,7 +26,7 @@ interface Agent { id: number; username: string; firstName: string | null; lastNa
 
 export default function BranchVouchersPage() {
   const qc = useQueryClient();
-  const { formatCurrency } = useSiteSettings();
+  const { formatCurrency, t } = useSiteSettings();
   const { toast } = useToast();
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [showAllocate, setShowAllocate] = useState(false);
@@ -165,11 +165,11 @@ export default function BranchVouchersPage() {
             <thead>
               <tr className="border-b border-border text-xs text-muted-foreground uppercase tracking-wider">
                 <th className="px-4 py-3 text-left w-8"></th>
-                <th className="px-4 py-3 text-left">Code</th>
-                <th className="px-4 py-3 text-left">Value</th>
-                <th className="px-4 py-3 text-left">Status</th>
-                <th className="px-4 py-3 text-left">Agent</th>
-                <th className="px-4 py-3 text-left">Date</th>
+                <th className="px-4 py-3 text-left">{t("common.code")}</th>
+                <th className="px-4 py-3 text-left">{t("common.value")}</th>
+                <th className="px-4 py-3 text-left">{t("common.status")}</th>
+                <th className="px-4 py-3 text-left">{t("common.agent")}</th>
+                <th className="px-4 py-3 text-left">{t("common.date")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/50">

@@ -13,7 +13,7 @@ export default function AgentReportsPage() {
     queryFn: () => api.get<AgentReports>("/api/agent/reports").then((r) => r.data),
   });
 
-  if (isLoading) return <div className="p-6 text-muted-foreground">Loading reports...</div>;
+  if (isLoading) return <div className="p-6 text-muted-foreground">{t("common.loading_reports")}</div>;
 
   const daily: DailyRow[] = data?.dailyActivity ?? [];
   const commissionRate: number = data?.commissionRate ?? 0;
@@ -80,10 +80,10 @@ export default function AgentReportsPage() {
           <div className="overflow-x-auto"><table className="w-full min-w-[520px] text-sm">
             <thead className="sticky top-0 bg-card">
               <tr className="border-b border-border text-xs text-muted-foreground uppercase tracking-wider">
-                <th className="px-5 py-3 text-left">Date</th>
-                <th className="px-5 py-3 text-right">Bets</th>
-                <th className="px-5 py-3 text-right">Stake</th>
-                <th className="px-5 py-3 text-right">Commission</th>
+                <th className="px-5 py-3 text-left">{t("common.date")}</th>
+                <th className="px-5 py-3 text-right">{t("common.bets")}</th>
+                <th className="px-5 py-3 text-right">{t("common.stake")}</th>
+                <th className="px-5 py-3 text-right">{t("common.commission")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/50">

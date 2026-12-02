@@ -27,7 +27,7 @@ function useFetchAdminTransactions(token: string | null, page: number, typeFilte
 
 export default function AdminTransactions() {
   const { token } = useAuth();
-  const { formatCurrency, t } = useSiteSettings();
+  const { formatCurrency, formatMoney, t } = useSiteSettings();
   const [page, setPage] = useState(1);
   const [typeFilter, setTypeFilter] = useState("all");
   const [search, setSearch] = useState("");
@@ -171,7 +171,7 @@ export default function AdminTransactions() {
 
                     {/* Amount */}
                     <div className={`text-right font-bold text-sm col-start-3 sm:col-auto ${meta.credit ? "text-primary" : ""}`}>
-                      {meta.credit ? "+" : "−"}{formatCurrency(Math.abs(Number(tx.amount)))}
+                      {meta.credit ? "+" : "−"}{formatMoney(Math.abs(Number(tx.amount)), (tx as any).currency || "USD")}
                     </div>
                   </div>
                 );

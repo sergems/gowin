@@ -15,6 +15,7 @@ import { DEFAULT_PAYOUT_CONFIG } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
 import type { PayoutConfig } from "@workspace/db";
 import { logger } from "./logger";
+import { getUsdToCdfRate } from "./exchangeRate";
 
 export function parseOdds(odds: string): number {
   if (!odds || odds.toLowerCase() === "jackpot") return 0; // handled separately
@@ -91,6 +92,7 @@ export async function settleLotteryDraw(
     const userBonusNums = ticket.bonusNumbers as number[];
     const pickedCount = userNumbers.length;
     const stake = parseFloat(ticket.stake);
+    const ticketCurrency = ((ticket as any).currency ?? "USD") as "USD" | "CDF";
 
     // Determine bonus_mode — use stored value, fall back to legacy inference
     const storedMode = (ticket as any).bonusMode as string | null;
@@ -139,7 +141,8 @@ export async function settleLotteryDraw(
     let prizeAmount = 0;
     if (effectiveOdds) {
       if (effectiveOdds.toLowerCase() === "jackpot") {
-        prizeAmount = parseFloat(row.draw.jackpot ?? "0");
+        const usdJackpot = parseFloat(row.draw.jackpot ?? "0");
+        prizeAmount = ticketCurrency === "CDF" ? usdJackpot * await getUsdToCdfRate() : usdJackpot;
       } else {
         prizeAmount = stake * parseOdds(effectiveOdds);
       }
@@ -147,18 +150,26 @@ export async function settleLotteryDraw(
     const isWinner = prizeAmount > 0;
 
     if (isWinner) {
-      const [wallet] = await db
-        .select()
-        .from(walletsTable)
-        .where(eq(walletsTable.userId, ticket.userId))
-        .limit(1);
-
+      let [wallet] = (ticket as any).walletId
+        ? await db.select().from(walletsTable).where(eq(walletsTable.id, (ticket as any).walletId)).limit(1)
+        : [];
+      if (!wallet) {
+        [wallet] = await db
+          .select()
+          .from(walletsTable)
+          .where(and(eq(walletsTable.userId, ticket.userId), eq(walletsTable.currency, ticketCurrency)))
+          .limit(1);
+      }
+      if (!wallet) {
+        logger.warn({ ticketId: ticket.id, userId: ticket.userId, ticketCurrency }, "Lottery win wallet not found; skipping credit");
+      }
       if (wallet) {
         const newBal = (parseFloat(wallet.balance) + prizeAmount).toFixed(2);
         await db.update(walletsTable).set({ balance: newBal }).where(eq(walletsTable.id, wallet.id));
         await db.insert(transactionsTable).values({
           walletId: wallet.id,
           amount: prizeAmount.toFixed(2),
+          currency: (wallet.currency as "USD" | "CDF") ?? ticketCurrency,
           type: "credit",
           description: `Lottery win — ${row.game?.name} @ ${effectiveOdds} (Draw #${drawId})`,
         });

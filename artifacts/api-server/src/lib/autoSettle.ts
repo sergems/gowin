@@ -54,6 +54,7 @@ export async function autoSettleFinishedFixtures(): Promise<{
   settled: number;
   won: number;
   lost: number;
+  reversed: number;
 }> {
   const finishedFixtures = await db
     .select({ id: fixturesTable.id, scoreHome: fixturesTable.scoreHome, scoreAway: fixturesTable.scoreAway })
@@ -74,10 +75,10 @@ export async function autoSettleFinishedFixtures(): Promise<{
 
   const betIds = [...new Set(selectionsForFinished.map((s) => s.betId))];
 
-  const pendingBets = await db
+  const candidateBets = await db
     .select()
     .from(betsTable)
-    .where(and(inArray(betsTable.id, betIds), eq(betsTable.status, "pending")));
+    .where(and(inArray(betsTable.id, betIds), inArray(betsTable.status, ["pending", "lost"])));
 
   const allSelectionsForBets = await db
     .select()
@@ -86,8 +87,9 @@ export async function autoSettleFinishedFixtures(): Promise<{
 
   let won = 0;
   let lost = 0;
+  let reversed = 0;
 
-  for (const bet of pendingBets) {
+  for (const bet of candidateBets) {
     const allBetSelections = allSelectionsForBets.filter((s) => s.betId === bet.id);
 
     let hasLoss = false;
@@ -149,6 +151,7 @@ export async function autoSettleFinishedFixtures(): Promise<{
     }
 
     if (hasLoss) {
+      if (bet.status !== "pending") continue;
       // Conditional claim — a concurrent settle cannot mark the same bet twice.
       const [claimed] = await db
         .update(betsTable)
@@ -178,11 +181,11 @@ export async function autoSettleFinishedFixtures(): Promise<{
     let notifiedAmount = "0.00";
 
     await db.transaction(async (tx) => {
-      // Claim the bet before crediting — only one worker can flip pending→won.
+      // Claim the bet before crediting — only one worker can flip pending/lost→won.
       const [claimed] = await tx
         .update(betsTable)
         .set({ status: "won" })
-        .where(and(eq(betsTable.id, bet.id), eq(betsTable.status, "pending")))
+        .where(and(eq(betsTable.id, bet.id), inArray(betsTable.status, ["pending", "lost"])))
         .returning();
       if (!claimed) return;
       claimState.claimed = true;
@@ -219,12 +222,13 @@ export async function autoSettleFinishedFixtures(): Promise<{
     });
 
     if (!claimState.claimed) continue;
+    if (bet.status === "lost") reversed++;
     won++;
     if (!bet.branchId && claimState.currency) {
       notifyBetWon(bet.userId, notifiedAmount, claimState.currency, bet.id).catch(() => {});
     }
   }
 
-  logger.info({ settled: won + lost, won, lost }, "Auto-settle complete");
-  return { settled: won + lost, won, lost };
+  logger.info({ settled: won + lost, won, lost, reversed }, "Auto-settle complete");
+  return { settled: won + lost, won, lost, reversed };
 }

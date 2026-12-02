@@ -63,7 +63,7 @@ async function apiFetch(path: string, method: string, body: object, token: strin
 export default function AdminVouchers() {
   const { token } = useAuth();
   const { toast } = useToast();
-  const { formatCurrency } = useSiteSettings();
+  const { formatCurrency, formatMoney } = useSiteSettings();
   const queryClient = useQueryClient();
 
   const [selectedValue, setSelectedValue] = useState<number>(10);
@@ -111,7 +111,7 @@ export default function AdminVouchers() {
     setIsCreating(true);
     try {
       await apiFetch("/api/admin/vouchers", "POST", { value: selectedValue, quantity }, token);
-      toast({ title: `${quantity} voucher${quantity > 1 ? "s" : ""} created`, description: `${formatCurrency(selectedValue)} each` });
+      toast({ title: `${quantity} voucher${quantity > 1 ? "s" : ""} created`, description: `${formatMoney(selectedValue, "USD")} each` });
       queryClient.invalidateQueries({ queryKey: ["/api/admin/vouchers"] });
     } catch (e: any) {
       toast({ title: "Failed to create vouchers", description: friendlyError(e), variant: "destructive" });
@@ -383,7 +383,7 @@ export default function AdminVouchers() {
 
                     {/* Value */}
                     <div className="flex items-center gap-3 shrink-0">
-                      <span className="text-xl font-black">{formatCurrency(v.value)}</span>
+                      <span className="text-xl font-black">{formatMoney(v.value, (v as any).currency || "USD")}</span>
                     </div>
                   </div>
                 );

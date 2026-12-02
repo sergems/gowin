@@ -187,27 +187,27 @@ export async function syncFixtureResults(): Promise<{ updated: number; errors: n
         // The batch API endpoint (event_ft_result) can lag behind the live-sync
         // worker, which tracks goals in real time. If we blindly overwrite a
         // confirmed 3-2 with a stale 0-0 from the batch response, bets settle
-        // incorrectly. Rule: never let the total goals go backward.
+        // incorrectly. For live fixtures, never let the total goals go backward.
         //
-        // Exception: if the DB score is null (never set by live sync), always
-        // accept the API score (even 0-0) so the field gets populated.
+        // For finished fixtures, trust the API's final score even if total goals
+        // go down — this allows legitimate score corrections (swapped/corrected
+        // results). Stale 0-0 lag on a finished fixture is unlikely and less
+        // harmful than blocking a real correction.
         if (!reusedFinishedEvent) {
           const dbTotal = (existing.scoreHome ?? -1) + (existing.scoreAway ?? -1);
           const apiTotal = (score.home ?? -1) + (score.away ?? -1);
           const dbHasScore = existing.scoreHome !== null && existing.scoreAway !== null;
           const apiHasScore = score.home !== null && score.away !== null;
 
-          if (apiHasScore && (!dbHasScore || apiTotal >= dbTotal)) {
-            // API has a meaningful score and it is not a regression — accept it.
+          if (apiHasScore && (!dbHasScore || apiTotal >= dbTotal || finalStatus === "finished")) {
             updateSet.scoreHome = score.home;
             updateSet.scoreAway = score.away;
           } else if (!apiHasScore && !dbHasScore) {
-            // Neither side has a score — write null explicitly to keep things tidy.
             updateSet.scoreHome = null;
             updateSet.scoreAway = null;
           }
-          // If apiHasScore but apiTotal < dbTotal: API is lagging (e.g. returns
-          // "0-0" while DB already has "3-2"). Keep DB score — do not touch it.
+          // Live fixture, apiHasScore but apiTotal < dbTotal: API is lagging.
+          // Keep DB score — do not touch it.
         }
 
         // Race-safe write: if another worker (e.g. fixtureExpiry) has already moved this

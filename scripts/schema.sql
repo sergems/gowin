@@ -243,6 +243,8 @@ CREATE TABLE public.branch_float_allocations (
     branch_id integer NOT NULL,
     agent_id integer NOT NULL,
     allocated_by integer NOT NULL,
+    wallet_id integer,
+    currency character varying(3) DEFAULT 'USD'::character varying NOT NULL,
     amount numeric(15,2) NOT NULL,
     shift_date date NOT NULL,
     shift_label text DEFAULT 'Day'::text NOT NULL,
@@ -366,6 +368,7 @@ CREATE TABLE public.cash_up_sessions (
     branch_id integer NOT NULL,
     agent_id integer NOT NULL,
     performed_by integer NOT NULL,
+    currency character varying(3) DEFAULT 'USD'::character varying NOT NULL,
     opening_float numeric(15,2) NOT NULL,
     total_bets numeric(15,2) DEFAULT '0'::numeric NOT NULL,
     total_payouts numeric(15,2) DEFAULT '0'::numeric NOT NULL,
@@ -593,6 +596,8 @@ ALTER SEQUENCE public.lottery_games_id_seq OWNED BY public.lottery_games.id;
 CREATE TABLE public.lottery_tickets (
     id integer NOT NULL,
     user_id integer NOT NULL,
+    wallet_id integer,
+    currency character varying(3) DEFAULT 'USD'::character varying NOT NULL,
     game_id integer NOT NULL,
     draw_id integer,
     numbers jsonb NOT NULL,
@@ -1968,6 +1973,14 @@ ALTER TABLE ONLY public.branch_float_allocations
 
 
 --
+-- Name: branch_float_allocations branch_float_allocations_wallet_id_wallets_id_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.branch_float_allocations
+    ADD CONSTRAINT branch_float_allocations_wallet_id_wallets_id_fk FOREIGN KEY (wallet_id) REFERENCES public.wallets(id) ON DELETE SET NULL;
+
+
+--
 -- Name: cash_out_audit_log cash_out_audit_log_bet_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -2077,6 +2090,14 @@ ALTER TABLE ONLY public.lottery_tickets
 
 ALTER TABLE ONLY public.lottery_tickets
     ADD CONSTRAINT lottery_tickets_user_id_users_id_fk FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE;
+
+
+--
+-- Name: lottery_tickets lottery_tickets_wallet_id_wallets_id_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.lottery_tickets
+    ADD CONSTRAINT lottery_tickets_wallet_id_wallets_id_fk FOREIGN KEY (wallet_id) REFERENCES public.wallets(id) ON DELETE SET NULL;
 
 
 --

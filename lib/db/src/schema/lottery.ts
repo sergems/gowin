@@ -1,5 +1,6 @@
-import { pgTable, serial, integer, numeric, text, timestamp, boolean, jsonb } from "drizzle-orm/pg-core";
+import { pgTable, serial, integer, numeric, text, timestamp, boolean, jsonb, varchar } from "drizzle-orm/pg-core";
 import { usersTable } from "./users";
+import { walletsTable } from "./wallets";
 
 export type PayoutConfig = {
   excludedBonus: Record<string, string>; // "1" → "13/2", "2" → "60/1" …
@@ -70,6 +71,8 @@ export const lotteryTicketsTable = pgTable("lottery_tickets", {
   userId: integer("user_id")
     .notNull()
     .references(() => usersTable.id, { onDelete: "cascade" }),
+  walletId: integer("wallet_id").references(() => walletsTable.id, { onDelete: "set null" }),
+  currency: varchar("currency", { length: 3 }).notNull().default("USD"),
   gameId: integer("game_id")
     .notNull()
     .references(() => lotteryGamesTable.id),

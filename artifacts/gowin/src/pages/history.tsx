@@ -84,7 +84,7 @@ function LotteryTicketCard({ ticket, isOpen, onToggle, formatCurrencyFn }: {
   onToggle: () => void;
   formatCurrencyFn: (amount: number) => string;
 }) {
-  const { currency, exchangeRate } = useSiteSettings();
+  const { currency, exchangeRate, t } = useSiteSettings();
   const color = ticket.game?.color ?? "hsl(var(--primary))";
   const winSet = new Set(ticket.draw?.winningNumbers ?? []);
   const bonusWinSet = new Set(ticket.draw?.bonusNumbers ?? []);
@@ -221,12 +221,12 @@ function LotteryTicketCard({ ticket, isOpen, onToggle, formatCurrencyFn }: {
                 <div className="flex items-center justify-between">
                   <div className="flex gap-6">
                     <div>
-                      <div className="text-xs text-muted-foreground mb-0.5">Stake</div>
+                      <div className="text-xs text-muted-foreground mb-0.5">{t("common.stake")}</div>
                       <div className="font-bold">{formatCurrencyFn(ticket.stake)}</div>
                     </div>
                     {ticket.odds && (
                       <div>
-                        <div className="text-xs text-muted-foreground mb-0.5">Odds</div>
+                        <div className="text-xs text-muted-foreground mb-0.5">{t("common.odds")}</div>
                         <div className="font-bold font-mono">{ticket.odds}</div>
                       </div>
                     )}

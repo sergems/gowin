@@ -9,14 +9,15 @@ import { friendlyError } from "@/lib/friendlyError";
 
 interface FloatAllocation {
   id: number; agentId: number; agentUsername: string; agentName: string | null;
-  amount: number; shiftDate: string; shiftLabel: string; status: "open" | "cashed_up";
+  amount: number; currency?: "USD" | "CDF"; shiftDate: string; shiftLabel: string; status: "open" | "cashed_up";
   notes: string | null; createdAt: string;
 }
-interface CashUpPreview { openingFloat: number; totalBets: number; expectedReturn: number; }
+interface CashUpPreview { openingFloat: number; totalBets: number; expectedReturn: number; currency?: "USD" | "CDF"; }
 interface CashUpSession {
   id: number; agentUsername: string; agentName: string | null;
   openingFloat: number; totalBets: number; totalPayouts: number;
   expectedReturn: number; cashReturned: number; variance: number;
+  currency?: "USD" | "CDF";
   shiftDate: string; shiftLabel: string; notes: string | null; createdAt: string;
 }
 interface BranchInfo { id: number; name: string; balance: number | string; }
@@ -43,13 +44,13 @@ function VariancePill({ v, fmt }: { v: number; fmt: (n: number) => string }) {
 export default function CashUpPage() {
   const { token } = useAuth();
   const { toast } = useToast();
-  const { formatCurrency, currency } = useSiteSettings();
+  const { formatCurrency, formatMoney, currency } = useSiteSettings();
   const qc = useQueryClient();
 
   const today = new Date().toISOString().slice(0, 10);
   const [shiftDate, setShiftDate] = useState(today);
   const [showAllocate, setShowAllocate] = useState(false);
-  const [allocForm, setAllocForm] = useState({ agentId: "", amount: "", shiftLabel: "Day", notes: "" });
+  const [allocForm, setAllocForm] = useState({ agentId: "", amount: "", shiftLabel: "Day", notes: "", currency: "USD" as "USD" | "CDF" });
   const [allocating, setAllocating] = useState(false);
 
   const [cashUpId, setCashUpId] = useState<number | null>(null);
@@ -102,14 +103,15 @@ export default function CashUpPage() {
         agentId: parseInt(allocForm.agentId),
         amount: parseFloat(allocForm.amount),
         shiftDate, shiftLabel: allocForm.shiftLabel, notes: allocForm.notes || null,
+        currency: allocForm.currency,
       }, token);
       const msg = res.accumulated
-        ? `Added ${formatCurrency(parseFloat(allocForm.amount))} to existing float`
-        : `${formatCurrency(parseFloat(allocForm.amount))} float allocated`;
+        ? `Added ${formatMoney(parseFloat(allocForm.amount), allocForm.currency)} to existing float`
+        : `${formatMoney(parseFloat(allocForm.amount), allocForm.currency)} float allocated`;
       toast({ title: "Float allocated", description: msg, variant: "success" });
       qc.invalidateQueries({ queryKey: ["branch-floats"] });
       qc.invalidateQueries({ queryKey: ["branch-info-cashup"] });
-      setAllocForm({ agentId: "", amount: "", shiftLabel: "Day", notes: "" });
+      setAllocForm({ agentId: "", amount: "", shiftLabel: "Day", notes: "", currency: "USD" });
       setShowAllocate(false);
     } catch (err: any) {
       toast({ title: friendlyError("Failed"), description: friendlyError(err), variant: "destructive" });
@@ -138,7 +140,8 @@ export default function CashUpPage() {
         cashReturned: parseFloat(cashReturned), notes: cashUpNotes || null,
       }, token);
       const v = parseFloat(cashReturned) - cashUpPreview.totalBets;
-      toast({ title: "Cash up done", description: Math.abs(v) < 0.01 ? "Balanced." : v < 0 ? `Agent short ${formatCurrency(Math.abs(v))}` : `Surplus ${formatCurrency(v)}` });
+      const ccy = cashUpPreview.currency || "USD";
+      toast({ title: "Cash up done", description: Math.abs(v) < 0.01 ? "Balanced." : v < 0 ? `Agent short ${formatMoney(Math.abs(v), ccy)}` : `Surplus ${formatMoney(v, ccy)}` });
       qc.invalidateQueries({ queryKey: ["branch-floats"] });
       qc.invalidateQueries({ queryKey: ["branch-cashups"] });
       qc.invalidateQueries({ queryKey: ["branch-info-cashup"] });
@@ -180,7 +183,7 @@ export default function CashUpPage() {
       {/* Stats strip */}
       <div className="grid grid-cols-3 gap-2">
         {[
-          { label: "Total Allocated", val: formatCurrency(stats.totalAllocated), color: "text-emerald-400" },
+          { label: "Total Allocated", val: (() => { const byC: Record<string, number> = {}; floats.forEach(f => { const c = f.currency || "USD"; byC[c] = (byC[c] || 0) + f.amount; }); return Object.entries(byC).map(([c,a]) => formatMoney(a,c)).join(" / ") || formatMoney(0,"USD"); })(), color: "text-emerald-400" },
           { label: "Open Shifts",     val: stats.open,                             color: "text-amber-400" },
           { label: "Cashed Up",       val: stats.done,                             color: "text-blue-400" },
         ].map(({ label, val, color }) => (
@@ -219,7 +222,7 @@ export default function CashUpPage() {
                 </div>
                 <div className="text-right shrink-0 mr-2">
                   <p className="text-[10px] text-zinc-500">Float</p>
-                  <p className="text-sm font-black text-white">{formatCurrency(f.amount)}</p>
+                  <p className="text-sm font-black text-white">{formatMoney(f.amount, f.currency || "USD")}</p>
                 </div>
                 <button onClick={() => openCashUp(f.id)}
                   className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-md text-xs font-semibold transition-colors flex items-center gap-1 shrink-0">
@@ -248,7 +251,7 @@ export default function CashUpPage() {
                   <span className="text-[10px] text-zinc-500">{f.shiftLabel}</span>
                 </div>
                 <div className="flex items-center gap-3">
-                  <span className="text-xs font-semibold text-zinc-300">{formatCurrency(f.amount)}</span>
+                  <span className="text-xs font-semibold text-zinc-300">{formatMoney(f.amount, f.currency || "USD")}</span>
                   <span className="text-[10px] bg-blue-500/10 text-blue-400 border border-blue-500/20 px-2 py-0.5 rounded-full">Cashed Up</span>
                 </div>
               </div>
@@ -280,21 +283,21 @@ export default function CashUpPage() {
                       <span className="text-sm font-semibold text-white truncate">{s.agentName || s.agentUsername}</span>
                       <span className="text-[10px] text-zinc-500">{s.shiftLabel} · {format(new Date(s.shiftDate), "d MMM")}</span>
                     </div>
-                    <p className="text-[10px] text-zinc-500">Float {formatCurrency(s.openingFloat)} · Bets {formatCurrency(s.totalBets)}</p>
+                    <p className="text-[10px] text-zinc-500">Float {formatMoney(s.openingFloat, s.currency || "USD")} · Bets {formatMoney(s.totalBets, s.currency || "USD")}</p>
                   </div>
                   <div className="flex items-center gap-4 text-right shrink-0">
                     <div>
                       <p className="text-[10px] text-zinc-500">Expected</p>
-                      <p className="text-xs font-bold text-zinc-200">{formatCurrency(s.expectedReturn)}</p>
+                      <p className="text-xs font-bold text-zinc-200">{formatMoney(s.expectedReturn, s.currency || "USD")}</p>
                     </div>
                     <div>
                       <p className="text-[10px] text-zinc-500">Returned</p>
-                      <p className="text-xs font-bold text-zinc-200">{formatCurrency(s.cashReturned)}</p>
+                      <p className="text-xs font-bold text-zinc-200">{formatMoney(s.cashReturned, s.currency || "USD")}</p>
                     </div>
                     <div>
                       <p className="text-[10px] text-zinc-500">Variance</p>
                       <p className={`text-xs font-black ${isShort ? "text-red-400" : isSurplus ? "text-amber-400" : "text-emerald-400"}`}>
-                        {isShort ? "-" : isSurplus ? "+" : ""}{formatCurrency(Math.abs(s.variance))}
+                        {isShort ? "-" : isSurplus ? "+" : ""}{formatMoney(Math.abs(s.variance), s.currency || "USD")}
                       </p>
                     </div>
                   </div>
@@ -330,13 +333,21 @@ export default function CashUpPage() {
                   ))}
                 </select>
               </div>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="text-xs text-zinc-400 block mb-1">Amount ($)</label>
+                  <label className="text-xs text-zinc-400 block mb-1">Amount</label>
                   <input required type="number" min="1" step="0.01" value={allocForm.amount}
                     onChange={e => setAllocForm(f => ({ ...f, amount: e.target.value }))}
                     placeholder="0.00"
                     className="w-full bg-zinc-800 border border-zinc-600 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500" />
+                </div>
+                <div>
+                  <label className="text-xs text-zinc-400 block mb-1">Currency</label>
+                  <select value={allocForm.currency} onChange={e => setAllocForm(f => ({ ...f, currency: e.target.value as "USD" | "CDF" }))}
+                    className="w-full bg-zinc-800 border border-zinc-600 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500">
+                    <option value="USD">USD</option>
+                    <option value="CDF">CDF</option>
+                  </select>
                 </div>
                 <div>
                   <label className="text-xs text-zinc-400 block mb-1">Shift</label>
@@ -396,34 +407,34 @@ export default function CashUpPage() {
                       <p className="text-sm font-medium text-zinc-200">Opening Float</p>
                       <p className="text-[10px] text-zinc-500">Float issued at start of shift</p>
                     </div>
-                    <p className="text-sm font-bold text-white">{formatCurrency(cashUpPreview.openingFloat)}</p>
+                    <p className="text-sm font-bold text-white">{formatMoney(cashUpPreview.openingFloat, cashUpPreview.currency || "USD")}</p>
                   </div>
                   <div className="flex justify-between items-center px-4 py-2.5 border-b border-zinc-700">
                     <div>
                       <p className="text-sm font-medium text-zinc-200">Cash Collected</p>
                       <p className="text-[10px] text-zinc-500">Bet stakes received from clients</p>
                     </div>
-                    <p className="text-sm font-bold text-emerald-400">+{formatCurrency(cashUpPreview.totalBets)}</p>
+                    <p className="text-sm font-bold text-emerald-400">+{formatMoney(cashUpPreview.totalBets, cashUpPreview.currency || "USD")}</p>
                   </div>
                   <div className="flex justify-between items-center px-4 py-2.5 border-b border-zinc-700 bg-zinc-700/20">
                     <div>
                       <p className="text-sm font-bold text-white">Expected Return to Branch</p>
                       <p className="text-[10px] text-zinc-500">Opening Float − Cash Collected (credited to branch, debited from agent)</p>
                     </div>
-                    <p className="text-base font-black text-white">{formatCurrency(cashUpPreview.expectedReturn)}</p>
+                    <p className="text-base font-black text-white">{formatMoney(cashUpPreview.expectedReturn, cashUpPreview.currency || "USD")}</p>
                   </div>
                   <div className="flex justify-between items-center px-4 py-2.5 bg-zinc-700/40">
                     <div>
                       <p className="text-sm font-bold text-amber-300">Cash Agent Must Return</p>
                       <p className="text-[10px] text-zinc-500">Equals Cash Collected — enter this below</p>
                     </div>
-                    <p className="text-base font-black text-amber-300">{formatCurrency(cashUpPreview.totalBets)}</p>
+                    <p className="text-base font-black text-amber-300">{formatMoney(cashUpPreview.totalBets, cashUpPreview.currency || "USD")}</p>
                   </div>
                 </div>
 
                 {/* Cash returned input */}
                 <div>
-                  <label className="text-xs font-semibold text-zinc-300 block mb-1.5">Actual Cash Returned ({currency})</label>
+                  <label className="text-xs font-semibold text-zinc-300 block mb-1.5">Actual Cash Returned ({cashUpPreview.currency || "USD"})</label>
                   <input type="number" min="0" step="0.01" value={cashReturned}
                     onChange={e => setCashReturned(e.target.value)}
                     placeholder="0.00" autoFocus
@@ -442,13 +453,13 @@ export default function CashUpPage() {
                         {Math.abs(liveVariance) < 0.01
                           ? "✓ Balanced — matches Cash Collected"
                           : liveVariance < 0
-                          ? `⚠ Agent is short ${formatCurrency(Math.abs(liveVariance))} (returned less than collected)`
-                          : `Agent has surplus ${formatCurrency(liveVariance)} (returned more than collected)`}
+                          ? `⚠ Agent is short ${formatMoney(Math.abs(liveVariance), cashUpPreview.currency || "USD")} (returned less than collected)`
+                          : `Agent has surplus ${formatMoney(liveVariance, cashUpPreview.currency || "USD")} (returned more than collected)`}
                       </p>
-                      <p className="text-[10px] text-zinc-500 mt-0.5">Expected: {formatCurrency(cashUpPreview!.totalBets)} · Actual: {formatCurrency(cashReturnedNum)}</p>
+                      <p className="text-[10px] text-zinc-500 mt-0.5">Expected: {formatMoney(cashUpPreview!.totalBets, cashUpPreview?.currency || "USD")} · Actual: {formatMoney(cashReturnedNum, cashUpPreview?.currency || "USD")}</p>
                     </div>
                     <p className={`text-lg font-black shrink-0 ml-4 ${Math.abs(liveVariance) < 0.01 ? "text-emerald-400" : liveVariance < 0 ? "text-red-400" : "text-amber-400"}`}>
-                      {liveVariance >= 0 ? "+" : ""}{formatCurrency(Math.abs(liveVariance))}
+                      {liveVariance >= 0 ? "+" : ""}{formatMoney(Math.abs(liveVariance), cashUpPreview?.currency || "USD")}
                     </p>
                   </div>
                 )}

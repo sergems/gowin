@@ -21,6 +21,7 @@ router.get("/branch/floats", requireBranchAdmin, async (req: AuthRequest, res): 
       agentFirstName: usersTable.firstName,
       agentLastName: usersTable.lastName,
       amount: branchFloatAllocationsTable.amount,
+      currency: branchFloatAllocationsTable.currency,
       shiftDate: branchFloatAllocationsTable.shiftDate,
       shiftLabel: branchFloatAllocationsTable.shiftLabel,
       status: branchFloatAllocationsTable.status,
@@ -42,6 +43,7 @@ router.get("/branch/floats", requireBranchAdmin, async (req: AuthRequest, res): 
       agentUsername: f.agentUsername ?? "",
       agentName: [f.agentFirstName, f.agentLastName].filter(Boolean).join(" ") || null,
       amount: parseFloat(f.amount as any ?? "0"),
+      currency: (f.currency as any) || "USD",
       shiftDate: f.shiftDate,
       shiftLabel: f.shiftLabel,
       status: f.status,
@@ -56,9 +58,10 @@ router.post("/branch/floats", requireBranchAdmin, async (req: AuthRequest, res):
   const branchId = req.userBranchId;
   if (!branchId) { res.status(403).json({ error: "No branch assigned" }); return; }
 
-  const { agentId, amount, shiftDate, shiftLabel = "Day", notes } = req.body as {
-    agentId: number; amount: number; shiftDate: string; shiftLabel?: string; notes?: string;
+  const { agentId, amount, shiftDate, shiftLabel = "Day", notes, currency } = req.body as {
+    agentId: number; amount: number; shiftDate: string; shiftLabel?: string; notes?: string; currency?: string;
   };
+  const allocCurrency: "USD" | "CDF" = currency === "CDF" ? "CDF" : "USD";
 
   if (!agentId || !amount || amount <= 0 || !shiftDate) {
     res.status(400).json({ error: "agentId, amount, and shiftDate are required" });
@@ -71,11 +74,11 @@ router.post("/branch/floats", requireBranchAdmin, async (req: AuthRequest, res):
     .limit(1);
   if (!agent) { res.status(400).json({ error: "Agent not found in this branch" }); return; }
 
-  // Check branch balance
+  // Check branch balance (single shared branch balance)
   const [branch] = await db.select().from(branchesTable).where(eq(branchesTable.id, branchId)).limit(1);
   const currentBalance = parseFloat(branch?.balance as any ?? "0");
   if (amount > currentBalance) {
-    res.status(400).json({ error: `Insufficient branch balance ($${currentBalance.toFixed(2)} available)` });
+    res.status(400).json({ error: `Insufficient branch balance (${currentBalance.toFixed(2)} available)` });
     return;
   }
 
@@ -84,13 +87,14 @@ router.post("/branch/floats", requireBranchAdmin, async (req: AuthRequest, res):
     .set({ balance: String(currentBalance - amount) } as any)
     .where(eq(branchesTable.id, branchId));
 
-  // Check for an existing open allocation for this agent on the same shift date
+  // Check for an existing open allocation for this agent on the same shift date/currency
   const [existing] = await db.select().from(branchFloatAllocationsTable)
     .where(and(
       eq(branchFloatAllocationsTable.branchId, branchId),
       eq(branchFloatAllocationsTable.agentId, agentId),
       eq(branchFloatAllocationsTable.shiftDate, shiftDate),
       eq(branchFloatAllocationsTable.status, "open"),
+      eq(branchFloatAllocationsTable.currency, allocCurrency),
     ))
     .limit(1);
 
@@ -113,11 +117,12 @@ router.post("/branch/floats", requireBranchAdmin, async (req: AuthRequest, res):
       shiftLabel,
       notes: notes ?? null,
       status: "open",
+      currency: allocCurrency,
     }).returning();
   }
 
-  // Credit agent's wallet so they can place bets (default USD float wallet)
-  const [agentWallet] = await db.select().from(walletsTable).where(and(eq(walletsTable.userId, agentId), eq(walletsTable.currency, "USD"))).limit(1);
+  // Credit agent's wallet so they can place bets
+  const [agentWallet] = await db.select().from(walletsTable).where(and(eq(walletsTable.userId, agentId), eq(walletsTable.currency, allocCurrency))).limit(1);
   if (agentWallet) {
     const newAgentBalance = parseFloat(agentWallet.balance) + amount;
     await db.update(walletsTable)
@@ -126,10 +131,14 @@ router.post("/branch/floats", requireBranchAdmin, async (req: AuthRequest, res):
     await db.insert(transactionsTable).values({
       walletId: agentWallet.id,
       amount: String(amount),
-      currency: "USD",
+      currency: allocCurrency,
       type: "credit",
       description: `Float top-up – ${shiftLabel} shift (${shiftDate})`,
     });
+    if (!(alloc as any).walletId) {
+      await db.update(branchFloatAllocationsTable).set({ walletId: agentWallet.id } as any).where(eq(branchFloatAllocationsTable.id, alloc.id));
+      (alloc as any).walletId = agentWallet.id;
+    }
   }
 
   res.status(201).json({ allocation: { ...alloc, amount: parseFloat(alloc.amount as any) }, accumulated: !!existing });
@@ -149,6 +158,7 @@ router.get("/branch/floats/:id/preview", requireBranchAdmin, async (req: AuthReq
   if (alloc.status === "cashed_up") { res.status(400).json({ error: "Already cashed up" }); return; }
 
   const openingFloat = parseFloat(alloc.amount as any);
+  const allocCurrency = ((alloc as any).currency ?? "USD") as "USD" | "CDF";
   const shiftStart = alloc.createdAt;
   const now = new Date();
 
@@ -157,12 +167,12 @@ router.get("/branch/floats/:id/preview", requireBranchAdmin, async (req: AuthReq
   const [betStats] = await db
     .select({ total: sum(betsTable.stake) })
     .from(betsTable)
-    .where(and(agentBetFilter, gte(betsTable.createdAt, shiftStart), lte(betsTable.createdAt, now)));
+    .where(and(agentBetFilter, eq(betsTable.currency, allocCurrency), gte(betsTable.createdAt, shiftStart), lte(betsTable.createdAt, now)));
 
   const totalBets = parseFloat(betStats?.total as any ?? "0") || 0;
   const expectedReturn = openingFloat - totalBets;
 
-  res.json({ openingFloat, totalBets, expectedReturn: Math.max(0, expectedReturn) });
+  res.json({ openingFloat, totalBets, expectedReturn: Math.max(0, expectedReturn), currency: allocCurrency });
 });
 
 // ── POST /api/branch/floats/:id/cashup — perform cash up ─────────────────────
@@ -189,11 +199,12 @@ router.post("/branch/floats/:id/cashup", requireBranchAdmin, async (req: AuthReq
   const shiftStart = alloc.createdAt;
   const now = new Date();
 
+  const allocCurrency = ((alloc as any).currency ?? "USD") as "USD" | "CDF";
   const cashUpBetFilter = or(eq(betsTable.agentId, alloc.agentId), eq(betsTable.userId, alloc.agentId));
   const [betStats] = await db
     .select({ total: sum(betsTable.stake) })
     .from(betsTable)
-    .where(and(cashUpBetFilter, gte(betsTable.createdAt, shiftStart), lte(betsTable.createdAt, now)));
+    .where(and(cashUpBetFilter, eq(betsTable.currency, allocCurrency), gte(betsTable.createdAt, shiftStart), lte(betsTable.createdAt, now)));
 
   const totalBets = parseFloat(betStats?.total as any ?? "0") || 0;
   // Expected Return = what accounting credits back to the branch (Opening Float - Cash Collected)
@@ -207,6 +218,7 @@ router.post("/branch/floats/:id/cashup", requireBranchAdmin, async (req: AuthReq
     branchId,
     agentId: alloc.agentId,
     performedBy: req.userId!,
+    currency: allocCurrency,
     openingFloat: String(openingFloat),
     totalBets: String(totalBets),
     totalPayouts: "0",
@@ -229,21 +241,27 @@ router.post("/branch/floats/:id/cashup", requireBranchAdmin, async (req: AuthReq
     .where(eq(branchesTable.id, branchId));
 
   // Debit agent's wallet by Expected Return (mirrors the branch credit)
-  const [agentWallet] = await db.select().from(walletsTable).where(eq(walletsTable.userId, alloc.agentId)).limit(1);
+  let [agentWallet] = (alloc as any).walletId
+    ? await db.select().from(walletsTable).where(eq(walletsTable.id, (alloc as any).walletId)).limit(1)
+    : [];
+  if (!agentWallet) {
+    [agentWallet] = await db.select().from(walletsTable).where(and(eq(walletsTable.userId, alloc.agentId), eq(walletsTable.currency, allocCurrency))).limit(1);
+  }
   if (agentWallet && expectedReturn > 0) {
     const remaining = Math.max(0, parseFloat(agentWallet.balance) - expectedReturn);
     await db.update(walletsTable)
       .set({ balance: String(remaining.toFixed(2)) })
-      .where(eq(walletsTable.userId, alloc.agentId));
+      .where(eq(walletsTable.id, agentWallet.id));
     await db.insert(transactionsTable).values({
       walletId: agentWallet.id,
       amount: String(expectedReturn),
+      currency: (agentWallet.currency as any) || allocCurrency,
       type: "debit",
       description: `Float return – cash up (shift ${alloc.shiftDate})`,
     });
   }
 
-  res.json({ ok: true, variance, expectedReturn, totalBets, cashReturned });
+  res.json({ ok: true, variance, expectedReturn, totalBets, cashReturned, currency: allocCurrency });
 });
 
 // ── GET /api/branch/cashups — history ─────────────────────────────────────────
@@ -259,6 +277,7 @@ router.get("/branch/cashups", requireBranchAdmin, async (req: AuthRequest, res):
       agentUsername: usersTable.username,
       agentFirstName: usersTable.firstName,
       agentLastName: usersTable.lastName,
+      currency: cashUpSessionsTable.currency,
       openingFloat: cashUpSessionsTable.openingFloat,
       totalBets: cashUpSessionsTable.totalBets,
       totalPayouts: cashUpSessionsTable.totalPayouts,
@@ -281,6 +300,7 @@ router.get("/branch/cashups", requireBranchAdmin, async (req: AuthRequest, res):
     sessions: sessions.map(s => ({
       ...s,
       agentName: [s.agentFirstName, s.agentLastName].filter(Boolean).join(" ") || null,
+      currency: (s.currency as any) || "USD",
       openingFloat: parseFloat(s.openingFloat as any),
       totalBets: parseFloat(s.totalBets as any),
       totalPayouts: parseFloat(s.totalPayouts as any),
@@ -320,6 +340,7 @@ router.get("/agent/float", async (req: AuthRequest, res): Promise<void> => {
     float: {
       id: alloc.id,
       amount: parseFloat(alloc.amount as any),
+      currency: (alloc.currency as any) || "USD",
       shiftLabel: alloc.shiftLabel,
       createdAt: alloc.createdAt,
     },

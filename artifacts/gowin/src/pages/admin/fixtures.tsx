@@ -13,8 +13,10 @@ import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import { fmtUTCDateTimeAdmin } from "@/lib/formatUTC";
 import { friendlyError } from "@/lib/friendlyError";
+import { useSiteSettings } from "@/contexts/SiteSettingsContext";
 
 export default function AdminFixtures() {
+  const { t } = useSiteSettings();
   const { data: fixturesData, isLoading } = useListFixtures();
   const { data: leaguesData } = useListLeagues();
   const { data: teamsData } = useListTeams();
@@ -168,13 +170,13 @@ export default function AdminFixtures() {
           <Table>
             <TableHeader className="bg-accent/10">
               <TableRow>
-                <TableHead>ID</TableHead>
-                <TableHead>League</TableHead>
-                <TableHead>Match</TableHead>
-                <TableHead>Start Time</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Score</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
+                <TableHead>{t("common.id")}</TableHead>
+                <TableHead>{t("common.league")}</TableHead>
+                <TableHead>{t("common.match")}</TableHead>
+                <TableHead>{t("common.start_time")}</TableHead>
+                <TableHead>{t("common.status")}</TableHead>
+                <TableHead>{t("common.score")}</TableHead>
+                <TableHead className="text-right">{t("common.actions")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -234,14 +236,14 @@ export default function AdminFixtures() {
               </div>
               
               <div className="space-y-2">
-                <Label>Status</Label>
+                <Label>{t("common.status")}</Label>
                 <Select value={status} onValueChange={setStatus}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="upcoming">Upcoming</SelectItem>
-                    <SelectItem value="live">Live</SelectItem>
-                    <SelectItem value="finished">Finished (Settle)</SelectItem>
-                    <SelectItem value="cancelled">Cancelled</SelectItem>
+                    <SelectItem value="upcoming">{t("status.upcoming")}</SelectItem>
+                    <SelectItem value="live">{t("status.live")}</SelectItem>
+                    <SelectItem value="finished">{t("status.finished_settle")}</SelectItem>
+                    <SelectItem value="cancelled">{t("status.cancelled")}</SelectItem>
                   </SelectContent>
                 </Select>
                 {status === 'finished' && (

@@ -133,9 +133,9 @@ function fmtOdds(odds: string | undefined): string {
   return `${odds}`;
 }
 
-function computePotentialWin(oddsStr: string | undefined, stake: number, jackpot: number): number {
+function computePotentialWin(oddsStr: string | undefined, stake: number, jackpot: number, rate = 1): number {
   if (!oddsStr) return 0;
-  if (oddsStr.toLowerCase() === "jackpot") return jackpot;
+  if (oddsStr.toLowerCase() === "jackpot") return jackpot * rate;
   return stake * parseOdds(oddsStr);
 }
 
@@ -461,7 +461,7 @@ function PayoutTable({ game }: { game: LotteryGameDetail }) {
 export default function LotteryGame() {
   const { gameId: slug } = useParams<{ gameId: string }>();
   const { user } = useAuth();
-  const { formatCurrency, t } = useSiteSettings();
+  const { formatCurrency, formatMoney, exchangeRate, t } = useSiteSettings();
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -470,6 +470,7 @@ export default function LotteryGame() {
   const [selectedMain, setSelectedMain] = useState<number[]>([]);
   const [selectedBonus, setSelectedBonus] = useState<number | null>(null);
   const [stake, setStake] = useState<string>("");
+  const [ticketCurrency, setTicketCurrency] = useState<"USD" | "CDF">("USD");
   const [showPrizeBreakdown, setShowPrizeBreakdown] = useState(false);
 
   const { data: game, isLoading } = useQuery<LotteryGameDetail>({
@@ -580,9 +581,12 @@ export default function LotteryGame() {
     }
   }
 
+  const rate = ticketCurrency === "CDF" ? exchangeRate : 1;
+  const minStake = (game?.minStake ?? 1) * rate;
+  const maxStake = (game?.maxStake ?? 100) * rate;
   const stakeAmount = parseFloat(stake) || 0;
   const potentialWin = game && oddsStr && stakeAmount > 0
-    ? computePotentialWin(oddsStr, stakeAmount, game.jackpot)
+    ? computePotentialWin(oddsStr, stakeAmount, game.jackpot, rate)
     : 0;
 
   const isJackpot = oddsStr?.toLowerCase() === "jackpot";
@@ -593,8 +597,8 @@ export default function LotteryGame() {
     (!needsBonusPick || !hasBonus || selectedBonus !== null) &&
     stakeAmount > 0 &&
     !!game &&
-    stakeAmount >= game.minStake &&
-    stakeAmount <= game.maxStake;
+    stakeAmount >= minStake &&
+    stakeAmount <= maxStake;
 
   const quickPick = useCallback(() => {
     if (!game) return;
@@ -636,6 +640,7 @@ export default function LotteryGame() {
         playType,
         stake: stakeAmount,
         numbers: selectedMain,
+        currency: ticketCurrency,
       };
       if (!isBonusOnly) {
         body.bonusMode = bonusMode;
@@ -648,14 +653,16 @@ export default function LotteryGame() {
     },
     onSuccess: (data) => {
       const win = potentialWin > 0
-        ? ` • Potential win: ${formatCurrency ? formatCurrency(potentialWin) : `$${potentialWin.toFixed(2)}`}`
+        ? ` • Potential win: ${formatMoney(potentialWin, ticketCurrency)}`
         : "";
       toast({
         title: t("lottery.ticket_purchased"),
-        description: `${getPlayTypeLabel(playType, t)} @ ${fmtOdds(oddsStr)} — Stake: $${stakeAmount.toFixed(2)}${win}`,
+        description: `${getPlayTypeLabel(playType, t)} @ ${fmtOdds(oddsStr)} — Stake: ${formatMoney(stakeAmount, ticketCurrency)}${win}`,
       });
       queryClient.invalidateQueries({ queryKey: ["/api/lottery/tickets/my"] });
       queryClient.invalidateQueries({ queryKey: ["/api/wallet"] });
+      queryClient.invalidateQueries({ queryKey: ["wallet"] });
+      queryClient.invalidateQueries({ queryKey: ["my-wallet"] });
       setSelectedMain([]);
       setSelectedBonus(null);
       setStake("");
@@ -920,36 +927,48 @@ export default function LotteryGame() {
               </div>
             )}
 
-            {/* Stake input */}
+            {/* Currency + stake input */}
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Stake</label>
+              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">{t("common.stake")}</label>
+              <div className="flex gap-1 mb-1">
+                {(["USD", "CDF"] as const).map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setTicketCurrency(c)}
+                    className={`px-2 py-1 rounded text-[10px] font-bold border transition-colors ${ticketCurrency === c ? (c === "CDF" ? "bg-amber-500/20 text-amber-400 border-amber-500/40" : "bg-emerald-500/20 text-emerald-400 border-emerald-500/40") : "bg-muted/20 text-muted-foreground border-border/40"}`}
+                  >
+                    {c}
+                  </button>
+                ))}
+              </div>
               <div className="relative">
-                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-muted-foreground">$</span>
+                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-muted-foreground">{ticketCurrency === "CDF" ? "CDF" : "$"}</span>
                 <Input
                   type="number"
-                  min={game.minStake}
-                  max={game.maxStake}
+                  min={minStake}
+                  max={maxStake}
                   step="0.01"
-                  placeholder={`${game.minStake.toFixed(2)}`}
+                  placeholder={`${minStake.toFixed(2)}`}
                   value={stake}
                   onChange={(e) => setStake(e.target.value)}
-                  className="pl-6 h-9 text-sm"
+                  className={`${ticketCurrency === "CDF" ? "pl-10" : "pl-6"} h-9 text-sm`}
                 />
               </div>
-              <p className="text-[10px] text-muted-foreground">Min ${game.minStake} · Max ${game.maxStake}</p>
+              <p className="text-[10px] text-muted-foreground">Min {formatMoney(minStake, ticketCurrency)} · Max {formatMoney(maxStake, ticketCurrency)}</p>
             </div>
 
             {/* Odds / potential win preview */}
             {oddsStr && stakeAmount > 0 && (
               <div className="rounded-lg border border-border/40 bg-muted/20 p-2.5 space-y-1">
                 <div className="flex justify-between text-[11px]">
-                  <span className="text-muted-foreground">Odds</span>
+                  <span className="text-muted-foreground">{t("common.odds")}</span>
                   <span className="font-semibold text-primary">{fmtOdds(oddsStr)}</span>
                 </div>
                 <div className="flex justify-between text-[11px] border-t border-border/30 pt-1">
-                  <span className="text-muted-foreground">Win</span>
+                  <span className="text-muted-foreground">{t("common.won")}</span>
                   <span className="font-black" style={{ color: game.color }}>
-                    {isJackpot ? "Jackpot" : `$${potentialWin.toFixed(2)}`}
+                    {isJackpot ? "Jackpot" : formatMoney(potentialWin, ticketCurrency)}
                   </span>
                 </div>
               </div>
@@ -995,10 +1014,10 @@ export default function LotteryGame() {
                   ? t("lottery.pick_bonus_ball_hint")
                   : stakeAmount <= 0
                   ? t("lottery.enter_stake_hint")
-                  : stakeAmount < game.minStake
-                  ? `Min $${game.minStake.toFixed(2)}`
-                  : stakeAmount > game.maxStake
-                  ? `Max $${game.maxStake.toFixed(2)}`
+                  : stakeAmount < minStake
+                  ? `Min ${formatMoney(minStake, ticketCurrency)}`
+                  : stakeAmount > maxStake
+                  ? `Max ${formatMoney(maxStake, ticketCurrency)}`
                   : ""}
               </p>
             )}

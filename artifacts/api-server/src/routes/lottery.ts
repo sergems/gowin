@@ -6,6 +6,7 @@ import { eq, desc, and, count, sql, gt } from "drizzle-orm";
 import { requireAuth, requireAdmin, type AuthRequest } from "../middlewares/auth";
 import type { PayoutConfig } from "@workspace/db";
 import { settleLotteryDraw } from "../lib/lotterySettle";
+import { getUsdToCdfRate } from "../lib/exchangeRate";
 
 const router = Router();
 
@@ -167,7 +168,8 @@ router.get("/lottery/games/:slug", async (req, res): Promise<void> => {
 // bonusNumber: required when bonusMode === 'include' OR playType === 'bonus_only'
 // stake: bet amount (validated against game min/max)
 router.post("/lottery/tickets", requireAuth, async (req: AuthRequest, res): Promise<void> => {
-  const { gameId, playType, bonusMode, numbers, bonusNumber = null, stake } = req.body;
+  const { gameId, playType, bonusMode, numbers, bonusNumber = null, stake, currency } = req.body;
+  const ticketCurrency: "USD" | "CDF" = currency === "CDF" ? "CDF" : "USD";
 
   if (!gameId || !playType) {
     res.status(400).json({ error: "gameId and playType are required" });
@@ -212,15 +214,16 @@ router.post("/lottery/tickets", requireAuth, async (req: AuthRequest, res): Prom
     res.status(400).json({ error: "Invalid stake amount" });
     return;
   }
-  const minStake = parseFloat(game.minStake);
-  const maxStake = parseFloat(game.maxStake);
-  const maxPayout = parseFloat(game.maxPayout);
+  const rate = ticketCurrency === "CDF" ? await getUsdToCdfRate() : 1;
+  const minStake = parseFloat(game.minStake) * rate;
+  const maxStake = parseFloat(game.maxStake) * rate;
+  const maxPayout = parseFloat(game.maxPayout) * rate;
   if (stakeAmount < minStake) {
-    res.status(400).json({ error: `Minimum stake is ${minStake.toFixed(2)}` });
+    res.status(400).json({ error: `Minimum stake is ${minStake.toFixed(2)} ${ticketCurrency}` });
     return;
   }
   if (stakeAmount > maxStake) {
-    res.status(400).json({ error: `Maximum stake is ${maxStake.toFixed(2)}` });
+    res.status(400).json({ error: `Maximum stake is ${maxStake.toFixed(2)} ${ticketCurrency}` });
     return;
   }
 
@@ -291,7 +294,7 @@ router.post("/lottery/tickets", requireAuth, async (req: AuthRequest, res): Prom
   // Calculate potential win
   let potentialWin: number;
   if (oddsStr.toLowerCase() === "jackpot") {
-    potentialWin = parseFloat(game.jackpot);
+    potentialWin = parseFloat(game.jackpot) * rate;
   } else {
     const parts = oddsStr.split("/");
     const num = parseFloat(parts[0] ?? "0");
@@ -302,7 +305,7 @@ router.post("/lottery/tickets", requireAuth, async (req: AuthRequest, res): Prom
 
   if (potentialWin > maxPayout) {
     const reducedStake = (maxPayout / (potentialWin / stakeAmount)).toFixed(2);
-    res.status(400).json({ error: `Maximum payout is ${maxPayout.toFixed(2)}. Reduce your stake to ${reducedStake} or less.` });
+    res.status(400).json({ error: `Maximum payout is ${maxPayout.toFixed(2)} ${ticketCurrency}. Reduce your stake to ${reducedStake} ${ticketCurrency} or less.` });
     return;
   }
 
@@ -339,7 +342,7 @@ router.post("/lottery/tickets", requireAuth, async (req: AuthRequest, res): Prom
   const [wallet] = await db
     .select()
     .from(walletsTable)
-    .where(eq(walletsTable.userId, req.userId!))
+    .where(and(eq(walletsTable.userId, req.userId!), eq(walletsTable.currency, ticketCurrency)))
     .limit(1);
 
   if (!wallet) {
@@ -363,6 +366,7 @@ router.post("/lottery/tickets", requireAuth, async (req: AuthRequest, res): Prom
   await db.insert(transactionsTable).values({
     walletId: wallet.id,
     amount: stakeAmount.toFixed(2),
+    currency: ticketCurrency,
     type: "debit",
     description: `Lottery — ${game.name} [${playType} | ${effectiveBonusMode}] (${numsDesc})`,
   });
@@ -373,6 +377,8 @@ router.post("/lottery/tickets", requireAuth, async (req: AuthRequest, res): Prom
     .insert(lotteryTicketsTable)
     .values({
       userId: req.userId!,
+      walletId: wallet.id,
+      currency: ticketCurrency,
       gameId: game.id,
       drawId: nextDraw.id,
       numbers: mainNums,
@@ -392,6 +398,7 @@ router.post("/lottery/tickets", requireAuth, async (req: AuthRequest, res): Prom
     stake: parseFloat(ticket.stake),
     prizeAmount: ticket.prizeAmount ? parseFloat(ticket.prizeAmount) : null,
     potentialWin: ticket.potentialWin ? parseFloat(ticket.potentialWin) : null,
+    currency: ticketCurrency,
     newBalance: parseFloat(newBalance),
   });
 });

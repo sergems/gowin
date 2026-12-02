@@ -86,7 +86,7 @@ export default function AgentBetsPage() {
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
           <input
             type="text" value={search} onChange={e => setSearch(e.target.value)}
-            placeholder="Search ticket code…"
+            placeholder={t("common.search_ticket_code")}
             className="w-full bg-card border border-border rounded-lg pl-8 pr-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary"
           />
         </div>
@@ -94,11 +94,11 @@ export default function AgentBetsPage() {
           <Filter className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground pointer-events-none" />
           <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)}
             className="bg-card border border-border rounded-lg pl-8 pr-3 py-1.5 text-xs text-foreground focus:outline-none focus:border-primary appearance-none cursor-pointer">
-            <option value="all">All</option>
-            <option value="pending">Pending</option>
-            <option value="won">Won</option>
-            <option value="lost">Lost</option>
-            <option value="void">Void</option>
+            <option value="all">{t("common.all")}</option>
+            <option value="pending">{t("status.pending")}</option>
+            <option value="won">{t("status.won")}</option>
+            <option value="lost">{t("status.lost")}</option>
+            <option value="void">{t("status.void")}</option>
           </select>
         </div>
       </div>
@@ -106,20 +106,20 @@ export default function AgentBetsPage() {
       {/* Table */}
       <div className="bg-card border border-border rounded-xl overflow-hidden">
         {isLoading ? (
-          <div className="p-6 text-center text-xs text-muted-foreground">Loading…</div>
+          <div className="p-6 text-center text-xs text-muted-foreground">{t("common.loading")}</div>
         ) : filtered.length === 0 ? (
           <div className="p-8 text-center text-xs text-muted-foreground">
-            {allBets.length === 0 ? "No bets placed yet." : "No bets match your filters."}
+            {allBets.length === 0 ? t("common.no_bets_placed") : t("common.no_bets_match")}
           </div>
         ) : (
           <div className="divide-y divide-border/50">
             {/* Column header */}
             <div className="grid grid-cols-[1fr_auto_auto_auto_auto] gap-2 px-4 py-1.5 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider bg-accent/30">
-              <span>Ticket</span>
-              <span className="text-right">Stake</span>
-              <span className="text-right">Odds</span>
-              <span className="text-right">Payout</span>
-              <span className="text-right">Status</span>
+              <span>{t("common.ticket")}</span>
+              <span className="text-right">{t("common.stake")}</span>
+              <span className="text-right">{t("common.odds")}</span>
+              <span className="text-right">{t("common.payout")}</span>
+              <span className="text-right">{t("common.status")}</span>
             </div>
             {filtered.map(bet => {
               const isOpen = expanded.has(bet.id);

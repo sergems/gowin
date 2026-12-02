@@ -4,7 +4,7 @@ import { useSiteSettings } from "../../contexts/SiteSettingsContext";
 import { BarChart3, TrendingUp, Users, DollarSign } from "lucide-react";
 
 export default function BranchReportsPage() {
-  const { formatCurrency } = useSiteSettings();
+  const { formatCurrency, t } = useSiteSettings();
   interface DailySale { date: string; bets: number; revenue: number; }
   interface AgentPerf { agentId: number; agentName: string; betsPlaced: number; totalStake: number; vouchersSold: number; commission: number; }
   interface BranchReports { dailySales: DailySale[]; agentPerformance: AgentPerf[]; }
@@ -14,7 +14,7 @@ export default function BranchReportsPage() {
     queryFn: () => api.get<BranchReports>("/api/branch/reports").then((r) => r.data),
   });
 
-  if (isLoading) return <div className="p-6 text-muted-foreground">Loading reports...</div>;
+  if (isLoading) return <div className="p-6 text-muted-foreground">{t("common.loading_reports")}</div>;
 
   const dailySales: DailySale[] = data?.dailySales ?? [];
   const agentPerformance: AgentPerf[] = data?.agentPerformance ?? [];
@@ -78,16 +78,16 @@ export default function BranchReportsPage() {
           <h2 className="text-sm font-semibold text-foreground">Agent Performance</h2>
         </div>
         {agentPerformance.length === 0 ? (
-          <div className="text-center py-10 text-muted-foreground text-sm">No agent activity yet</div>
+          <div className="text-center py-10 text-muted-foreground text-sm">{t("common.no_agent_activity")}</div>
         ) : (
           <div className="overflow-x-auto"><table className="w-full min-w-[520px] text-sm">
             <thead>
               <tr className="border-b border-border text-xs text-muted-foreground uppercase tracking-wider">
-                <th className="px-5 py-3 text-left">Agent</th>
-                <th className="px-5 py-3 text-right">Bets</th>
-                <th className="px-5 py-3 text-right">Stake</th>
-                <th className="px-5 py-3 text-right">Vouchers</th>
-                <th className="px-5 py-3 text-right">Commission</th>
+                <th className="px-5 py-3 text-left">{t("common.agent")}</th>
+                <th className="px-5 py-3 text-right">{t("common.bets")}</th>
+                <th className="px-5 py-3 text-right">{t("common.stake")}</th>
+                <th className="px-5 py-3 text-right">{t("common.vouchers")}</th>
+                <th className="px-5 py-3 text-right">{t("common.commission")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/50">

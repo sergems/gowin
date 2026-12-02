@@ -1,12 +1,15 @@
-import { pgTable, serial, integer, numeric, text, timestamp, date } from "drizzle-orm/pg-core";
+import { pgTable, serial, integer, numeric, text, timestamp, date, varchar } from "drizzle-orm/pg-core";
 import { usersTable } from "./users";
 import { branchesTable } from "./branches";
+import { walletsTable } from "./wallets";
 
 export const branchFloatAllocationsTable = pgTable("branch_float_allocations", {
   id: serial("id").primaryKey(),
   branchId: integer("branch_id").notNull().references(() => branchesTable.id),
   agentId: integer("agent_id").notNull().references(() => usersTable.id),
   allocatedBy: integer("allocated_by").notNull().references(() => usersTable.id),
+  walletId: integer("wallet_id").references(() => walletsTable.id, { onDelete: "set null" }),
+  currency: varchar("currency", { length: 3 }).notNull().default("USD"),
   amount: numeric("amount", { precision: 15, scale: 2 }).notNull(),
   shiftDate: date("shift_date").notNull(),
   shiftLabel: text("shift_label").notNull().default("Day"),
@@ -21,6 +24,7 @@ export const cashUpSessionsTable = pgTable("cash_up_sessions", {
   branchId: integer("branch_id").notNull().references(() => branchesTable.id),
   agentId: integer("agent_id").notNull().references(() => usersTable.id),
   performedBy: integer("performed_by").notNull().references(() => usersTable.id),
+  currency: varchar("currency", { length: 3 }).notNull().default("USD"),
   openingFloat: numeric("opening_float", { precision: 15, scale: 2 }).notNull(),
   totalBets: numeric("total_bets", { precision: 15, scale: 2 }).notNull().default("0"),
   totalPayouts: numeric("total_payouts", { precision: 15, scale: 2 }).notNull().default("0"),

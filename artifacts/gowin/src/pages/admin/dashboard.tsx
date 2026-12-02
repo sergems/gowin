@@ -17,7 +17,7 @@ const STATUS_STYLE: Record<string, string> = {
 type Tab = "bets" | "wins" | "deposits";
 type Sort = "date_desc" | "amount_desc" | "amount_asc";
 
-function SortSelect({ value, onChange }: { value: Sort; onChange: (v: Sort) => void }) {
+function SortSelect({ value, onChange, t }: { value: Sort; onChange: (v: Sort) => void; t: (k: string) => string }) {
   return (
     <div className="flex items-center gap-2">
       <ArrowDownUp className="w-3.5 h-3.5 text-zinc-500" />
@@ -26,9 +26,9 @@ function SortSelect({ value, onChange }: { value: Sort; onChange: (v: Sort) => v
         onChange={(e) => onChange(e.target.value as Sort)}
         className="bg-zinc-800 border border-zinc-700 text-zinc-200 text-xs rounded-lg px-2 py-1.5 focus:outline-none focus:border-primary/50"
       >
-        <option value="date_desc">Newest</option>
-        <option value="amount_desc">Amount: High to Low</option>
-        <option value="amount_asc">Amount: Low to High</option>
+        <option value="date_desc">{t("dashboard.sort_newest")}</option>
+        <option value="amount_desc">{t("dashboard.sort_amount_desc")}</option>
+        <option value="amount_asc">{t("dashboard.sort_amount_asc")}</option>
       </select>
     </div>
   );
@@ -104,7 +104,7 @@ export default function AdminDashboard() {
       border: "border-orange-500/20",
     },
     {
-      label: "USD Deposits",
+      label: t("dashboard.usd_deposits"),
       value: formatMoney((stats as any).depositsSinceYesterdayUSD ?? 0, "USD"),
       icon: TrendingUp,
       accent: "text-emerald-400",
@@ -112,7 +112,7 @@ export default function AdminDashboard() {
       border: "border-emerald-500/20",
     },
     {
-      label: "CDF Deposits",
+      label: t("dashboard.cdf_deposits"),
       value: formatMoney((stats as any).depositsSinceYesterdayCDF ?? 0, "CDF"),
       icon: TrendingUp,
       accent: "text-amber-400",
@@ -123,8 +123,8 @@ export default function AdminDashboard() {
 
   const tabs: { key: Tab; label: string; icon: any }[] = [
     { key: "bets", label: t("dashboard.recent_bets"), icon: Clock },
-    { key: "wins", label: "Recent Wins", icon: Trophy },
-    { key: "deposits", label: "Recent Deposits", icon: DollarSign },
+    { key: "wins", label: t("dashboard.recent_wins"), icon: Trophy },
+    { key: "deposits", label: t("dashboard.recent_deposits"), icon: DollarSign },
   ];
 
   const activeLoading = tab === "bets" ? betsLoading : tab === "wins" ? winsLoading : depositsLoading;
@@ -174,17 +174,17 @@ export default function AdminDashboard() {
                 </button>
               ))}
             </div>
-            <SortSelect value={sort} onChange={setSort} />
+            <SortSelect value={sort} onChange={setSort} t={t} />
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <label className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">From</label>
+            <label className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">{t("dashboard.from")}</label>
             <input
               type="date"
               value={fromDate}
               onChange={(e) => setFromDate(e.target.value)}
               className="bg-zinc-800 border border-zinc-700 text-zinc-200 text-xs rounded-lg px-2 py-1.5 focus:outline-none focus:border-primary/50"
             />
-            <label className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">To</label>
+            <label className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">{t("dashboard.to")}</label>
             <input
               type="date"
               value={toDate}
@@ -196,7 +196,7 @@ export default function AdminDashboard() {
                 onClick={() => { setFromDate(""); setToDate(""); }}
                 className="text-xs text-zinc-400 hover:text-white px-2 py-1.5 rounded-lg border border-zinc-700 hover:border-zinc-500 transition-colors"
               >
-                Clear
+                {t("dashboard.clear")}
               </button>
             )}
           </div>
@@ -208,18 +208,18 @@ export default function AdminDashboard() {
           </div>
         ) : !activeRows?.length ? (
           <div className="py-12 text-center text-sm text-zinc-500">
-            {tab === "deposits" ? "No deposits found" : tab === "wins" ? "No wins found" : t("dashboard.no_recent_bets")}
+            {tab === "deposits" ? t("dashboard.no_recent_deposits") : tab === "wins" ? t("dashboard.no_recent_wins") : t("dashboard.no_recent_bets")}
           </div>
         ) : tab === "deposits" ? (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-zinc-800/60">
-                  <th className="text-left px-5 py-2.5 text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">User</th>
-                  <th className="text-left px-3 py-2.5 text-[10px] font-semibold text-zinc-500 uppercase tracking-widest hidden md:table-cell">Email</th>
-                  <th className="text-left px-3 py-2.5 text-[10px] font-semibold text-zinc-500 uppercase tracking-widest hidden sm:table-cell">Phone</th>
-                  <th className="text-left px-3 py-2.5 text-[10px] font-semibold text-zinc-500 uppercase tracking-widest hidden sm:table-cell">Date</th>
-                  <th className="text-right px-5 py-2.5 text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Amount</th>
+                  <th className="text-left px-5 py-2.5 text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">{t("dashboard.user")}</th>
+                  <th className="text-left px-3 py-2.5 text-[10px] font-semibold text-zinc-500 uppercase tracking-widest hidden md:table-cell">{t("dashboard.email")}</th>
+                  <th className="text-left px-3 py-2.5 text-[10px] font-semibold text-zinc-500 uppercase tracking-widest hidden sm:table-cell">{t("dashboard.phone")}</th>
+                  <th className="text-left px-3 py-2.5 text-[10px] font-semibold text-zinc-500 uppercase tracking-widest hidden sm:table-cell">{t("dashboard.date")}</th>
+                  <th className="text-right px-5 py-2.5 text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">{t("dashboard.amount")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-800/40">
@@ -244,13 +244,13 @@ export default function AdminDashboard() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-zinc-800/60">
-                  <th className="text-left px-5 py-2.5 text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">User</th>
-                  <th className="text-left px-3 py-2.5 text-[10px] font-semibold text-zinc-500 uppercase tracking-widest hidden md:table-cell">Email</th>
-                  <th className="text-left px-3 py-2.5 text-[10px] font-semibold text-zinc-500 uppercase tracking-widest hidden sm:table-cell">Slip Code</th>
-                  <th className="text-left px-3 py-2.5 text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Status</th>
-                  <th className="text-left px-3 py-2.5 text-[10px] font-semibold text-zinc-500 uppercase tracking-widest hidden sm:table-cell">Date</th>
-                  <th className="text-right px-5 py-2.5 text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">{tab === "wins" ? "Won" : "Stake"}</th>
-                  <th className="text-right px-5 py-2.5 text-[10px] font-semibold text-zinc-500 uppercase tracking-widest hidden lg:table-cell">{tab === "wins" ? "Stake" : "To Win"}</th>
+                  <th className="text-left px-5 py-2.5 text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">{t("dashboard.user")}</th>
+                  <th className="text-left px-3 py-2.5 text-[10px] font-semibold text-zinc-500 uppercase tracking-widest hidden md:table-cell">{t("dashboard.email")}</th>
+                  <th className="text-left px-3 py-2.5 text-[10px] font-semibold text-zinc-500 uppercase tracking-widest hidden sm:table-cell">{t("dashboard.slip_code")}</th>
+                  <th className="text-left px-3 py-2.5 text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">{t("dashboard.status")}</th>
+                  <th className="text-left px-3 py-2.5 text-[10px] font-semibold text-zinc-500 uppercase tracking-widest hidden sm:table-cell">{t("dashboard.date")}</th>
+                  <th className="text-right px-5 py-2.5 text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">{tab === "wins" ? t("dashboard.won") : t("dashboard.stake")}</th>
+                  <th className="text-right px-5 py-2.5 text-[10px] font-semibold text-zinc-500 uppercase tracking-widest hidden lg:table-cell">{tab === "wins" ? t("dashboard.stake") : t("dashboard.to_win")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-800/40">
@@ -265,7 +265,7 @@ export default function AdminDashboard() {
                       </td>
                       <td className="px-3 py-2.5">
                         <span className={`inline-flex text-[10px] font-semibold px-2 py-0.5 rounded-full border tracking-wide uppercase ${STATUS_STYLE[bet.status] ?? STATUS_STYLE.cancelled}`}>
-                          {bet.status}
+                          {t(`status.${bet.status}`)}
                         </span>
                       </td>
                       <td className="px-3 py-2.5 hidden sm:table-cell"><span className="text-xs text-zinc-500">{format(new Date(bet.createdAt), "MMM d, HH:mm")}</span></td>

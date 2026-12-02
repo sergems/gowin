@@ -157,7 +157,7 @@ export default function AdminCashOutPage() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { token } = useAuth();
-  const { formatCurrency } = useSiteSettings();
+  const { formatCurrency, t } = useSiteSettings();
   const [days, setDays] = useState(30);
   const [auditPage, setAuditPage] = useState(1);
 
@@ -483,14 +483,14 @@ export default function AdminCashOutPage() {
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Bet</TableHead>
-                      <TableHead>User</TableHead>
-                      <TableHead>Stake</TableHead>
-                      <TableHead>Potential Win</TableHead>
-                      <TableHead>Offer</TableHead>
-                      <TableHead>Margin</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>Date</TableHead>
+                      <TableHead>{t("common.bet")}</TableHead>
+                      <TableHead>{t("common.user")}</TableHead>
+                      <TableHead>{t("common.stake")}</TableHead>
+                      <TableHead>{t("betslip.potential_win")}</TableHead>
+                      <TableHead>{t("common.offer")}</TableHead>
+                      <TableHead>{t("common.margin")}</TableHead>
+                      <TableHead>{t("common.status")}</TableHead>
+                      <TableHead>{t("common.date")}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>

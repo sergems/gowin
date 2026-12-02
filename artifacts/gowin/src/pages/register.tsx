@@ -13,6 +13,7 @@ import { PasswordInput } from "@/components/ui/password-input";
 import gowinLogo from "@/assets/logo.png";
 import { Seo } from "@/components/Seo";
 import { friendlyError } from "@/lib/friendlyError";
+import { useSiteSettings } from "@/contexts/SiteSettingsContext";
 
 export default function Register() {
   const [username, setUsername] = useState("");
@@ -25,6 +26,7 @@ export default function Register() {
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [ageConfirmed, setAgeConfirmed] = useState(false);
   const { register, isLoading } = useAuth();
+  const { t } = useSiteSettings();
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const search = useSearch();

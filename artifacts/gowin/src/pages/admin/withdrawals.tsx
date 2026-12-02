@@ -124,7 +124,7 @@ const POLL_INTERVAL_MS = 10_000;
 
 export default function AdminWithdrawals() {
   const { token } = useAuth();
-  const { formatCurrency, t } = useSiteSettings();
+  const { formatCurrency, formatMoney, t } = useSiteSettings();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<TabKey>("pending");
@@ -368,7 +368,7 @@ export default function AdminWithdrawals() {
                     </div>
                   </div>
                   <div className="text-right ml-14 sm:ml-0">
-                    <p className="text-2xl font-black">{formatCurrency(w.amount)}</p>
+                    <p className="text-2xl font-black">{formatMoney(w.amount, (w as any).currency || "USD")}</p>
                     <p className="text-xs text-muted-foreground">{w.currency ?? "USD"}</p>
                   </div>
                 </div>
