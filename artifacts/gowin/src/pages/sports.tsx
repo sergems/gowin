@@ -1,6 +1,8 @@
 import { useState, useEffect } from "react";
 import { useSearch, useLocation } from "wouter";
-import { useListFixtures, useListLeagues, useListSports } from "@workspace/api-client-react";
+import { useQuery } from "@tanstack/react-query";
+import { useListLeagues, useListSports } from "@workspace/api-client-react";
+import api from "@/lib/api";
 import type { ListFixturesParams, League } from "@workspace/api-client-react";
 import { Link } from "wouter";
 import { ChevronDown, ChevronLeft, ChevronRight, CalendarDays, Shield, Trophy, Globe, Flame } from "lucide-react";
@@ -551,36 +553,6 @@ export default function SportsPage() {
   // When no params, it's the Football default view
   const isDefaultFootballView = !selectedSportId && !selectedLeagueId;
 
-  const queryParams: any = { status: "upcoming", withMarkets: true };
-  if (selectedLeagueId) {
-    queryParams.leagueId = selectedLeagueId;
-    queryParams.limit = 200;
-  } else if (selectedSportId) {
-    queryParams.sportId = selectedSportId;
-    queryParams.limit = 50;
-  } else if (effectiveSportId) {
-    // Default: Football view — filter by football's sport ID
-    queryParams.sportId = effectiveSportId;
-    queryParams.limit = isDefaultFootballView ? 200 : 50;
-  } else {
-    queryParams.limit = 20;
-  }
-
-  // Don't fetch fixtures until we know which sport to filter by (prevents mixed results on initial render)
-  const readyToFetch = !!selectedLeagueId || !!selectedSportId || effectiveSportId !== null;
-
-  const { data: fixturesData, isLoading } = useListFixtures(
-    queryParams,
-    {
-      query: {
-        queryKey: ["fixtures", "sports", selectedLeagueId, selectedSportId, effectiveSportId],
-        enabled: !showLeagueBrowser && readyToFetch,
-        // Keeps 1UP/2UP (and other) odds in sync with admin config changes
-        refetchInterval: 15 * 1000,
-      },
-    },
-  );
-
   const now = new Date();
   void tick;
   const todayStart = startOfUtcDay(now);
@@ -589,11 +561,57 @@ export default function SportsPage() {
   const tomorrowEnd = endOfUtcDay(tomorrowStart);
   const dayAfterStart = new Date(todayStart); dayAfterStart.setUTCDate(dayAfterStart.getUTCDate() + 2);
   const dayAfterEnd = endOfUtcDay(dayAfterStart);
-  const weekEnd = new Date(now); weekEnd.setDate(weekEnd.getDate() + 7);
+  const weekEnd = new Date(now); weekEnd.setUTCDate(weekEnd.getUTCDate() + 7);
 
   const showDateTabs = isDefaultFootballView;
+  const toDateStr = (d: Date) => d.toISOString().slice(0, 10);
 
-  const mainFixtures = (fixturesData?.fixtures ?? []).filter((f) => {
+  const queryParams: any = { status: "upcoming", withMarkets: true };
+  if (selectedLeagueId) {
+    queryParams.leagueId = selectedLeagueId;
+    queryParams.limit = 200;
+  } else if (selectedSportId) {
+    queryParams.sportId = selectedSportId;
+    queryParams.limit = 50;
+  } else if (effectiveSportId) {
+    // Default: Football view - filter by football's sport ID
+    queryParams.sportId = effectiveSportId;
+    queryParams.limit = isDefaultFootballView ? 500 : 50;
+    // Fetch the specific window for the active tab so tomorrow/day-after aren't hidden behind today's fixtures.
+    if (isDefaultFootballView) {
+      if (activeTab === "today") {
+        queryParams.dateFrom = toDateStr(todayStart);
+        queryParams.dateTo = toDateStr(todayEnd);
+      } else if (activeTab === "tomorrow") {
+        queryParams.dateFrom = toDateStr(tomorrowStart);
+        queryParams.dateTo = toDateStr(tomorrowEnd);
+      } else if (activeTab === "dayAfter") {
+        queryParams.dateFrom = toDateStr(dayAfterStart);
+        queryParams.dateTo = toDateStr(dayAfterEnd);
+      } else {
+        // popular: next 7 days
+        queryParams.dateFrom = toDateStr(todayStart);
+        queryParams.dateTo = toDateStr(weekEnd);
+      }
+    }
+  } else {
+    queryParams.limit = 20;
+  }
+
+  // Don't fetch fixtures until we know which sport to filter by (prevents mixed results on initial render)
+  const readyToFetch = !!selectedLeagueId || !!selectedSportId || effectiveSportId !== null;
+
+  const { data: fixturesData, isLoading } = useQuery<{ fixtures: any[]; total?: number }>({
+    queryKey: ["fixtures", "sports", selectedLeagueId, selectedSportId, effectiveSportId, activeTab, toDateStr(todayStart)],
+    enabled: !showLeagueBrowser && readyToFetch,
+    refetchInterval: 15 * 1000,
+    queryFn: async () => {
+      const { data } = await api.get("/fixtures", { params: queryParams });
+      return data;
+    },
+  });
+
+  const mainFixtures = (fixturesData?.fixtures ?? []).filter((f: any) => {
     const start = new Date(f.startTime);
     if (start <= now) return false;
     if (!isDefaultFootballView) return true;
