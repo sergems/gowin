@@ -606,7 +606,11 @@ export default function SportsPage() {
     enabled: !showLeagueBrowser && readyToFetch,
     refetchInterval: 15 * 1000,
     queryFn: async () => {
-      const { data } = await api.get("/api/fixtures", { params: queryParams });
+      const qs = new URLSearchParams();
+      Object.entries(queryParams).forEach(([k, v]) => {
+        if (v !== undefined && v !== null && v !== "") qs.set(k, String(v));
+      });
+      const { data } = await api.get(`/api/fixtures?${qs.toString()}`);
       return data;
     },
   });
