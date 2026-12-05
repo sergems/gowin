@@ -603,7 +603,7 @@ export default function History() {
                   {/* Cash Out is a separate interactive control, never nested inside the header button */}
                   {activeTab === "pending" && (
                     <div className="px-3.5 pb-3 -mt-1 flex justify-end">
-                      <CashOutButton betId={bet.id} stake={Number(bet.stake)} potentialWin={Number(bet.potentialWin)} />
+                      <CashOutButton betId={bet.id} stake={Number(bet.stake)} potentialWin={Number(bet.potentialWin)} currency={(bet as any).currency || "USD"} />
                     </div>
                   )}
 

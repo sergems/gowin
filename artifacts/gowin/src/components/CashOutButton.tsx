@@ -60,13 +60,15 @@ export function CashOutButton({
   betId,
   stake,
   potentialWin,
+  currency = "USD",
 }: {
   betId: number;
   stake: number;
   potentialWin: number;
+  currency?: "USD" | "CDF" | string;
 }) {
   const { token } = useAuth();
-  const { formatCurrency, t } = useSiteSettings();
+  const { formatMoney, t } = useSiteSettings();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -75,8 +77,10 @@ export function CashOutButton({
   const prevAmountRef = useRef<number | null>(null);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // ── Fetch offer — stale time is effectively infinity; we trigger refetches
-  //    ourselves on every server-pushed CASH_OUT_UPDATE event ─────────────────
+  const fmt = (amount: number) => formatMoney(amount, currency);
+
+  // Fetch offer — stale time is effectively infinity; we trigger refetches
+  // ourselves on every server-pushed CASH_OUT_UPDATE event
   const {
     data: offer,
     isLoading,
@@ -92,7 +96,7 @@ export function CashOutButton({
     retry: false,
   });
 
-  // ── Detect amount change and flash ───────────────────────────────────────────
+  // Detect amount change and flash
   useEffect(() => {
     if (!offer?.eligible || offer.offerAmount == null) return;
     const prev = prevAmountRef.current;
@@ -105,7 +109,7 @@ export function CashOutButton({
     prevAmountRef.current = offer.offerAmount;
   }, [offer?.offerAmount, offer?.eligible]);
 
-  // ── Subscribe to server-pushed cash-out updates ──────────────────────────────
+  // Subscribe to server-pushed cash-out updates
   const stableRefetch = useCallback(() => { refetch(); }, [refetch]);
 
   useEffect(() => {
@@ -125,7 +129,7 @@ export function CashOutButton({
       const result = await acceptOffer(betId, offer.offerAmount, token);
       toast({
         title: t("bets.cash_out_success"),
-        description: `${formatCurrency(result.offer.offerAmount)} ${t("bets.cash_out_amount_received")}`,
+        description: `${fmt(result.offer.offerAmount)} ${t("bets.cash_out_amount_received")}`,
       });
       setOpen(false);
       queryClient.invalidateQueries({ queryKey: ["myBets"] });
@@ -160,11 +164,11 @@ export function CashOutButton({
     );
   }
 
-  // ── Suspended / not-available / recalculating state ─────────────────────────
+  // Suspended / not-available / recalculating state
   if (!offer?.eligible) {
     const isRecalculating = offer?.reason?.toLowerCase().includes("recalculating");
     const label = isRecalculating
-      ? "Recalculating…"
+      ? "Recalculating..."
       : offer?.reason === "Cash Out not available"
         ? "Cash Out not available"
         : "Cash Out Suspended";
@@ -181,7 +185,7 @@ export function CashOutButton({
     );
   }
 
-  // ── Flash colour for the button/amount ──────────────────────────────────────
+  // Flash colour for the button/amount
   const flashClass =
     flash === "up"
       ? "ring-2 ring-emerald-400 shadow-[0_0_8px_0px_rgba(52,211,153,0.6)]"
@@ -189,7 +193,7 @@ export function CashOutButton({
       ? "ring-2 ring-red-400 shadow-[0_0_8px_0px_rgba(239,68,68,0.6)]"
       : "";
 
-  // Colour for the amount inside the button (amber background → needs dark text)
+  // Colour for the amount inside the button (amber background needs dark text)
   const buttonAmountColour =
     flash === "up"
       ? "text-emerald-900"
@@ -197,7 +201,7 @@ export function CashOutButton({
       ? "text-red-900"
       : "text-black";
 
-  // Colour for the amount inside the dialog (dark background → keep vivid colours)
+  // Colour for the amount inside the dialog (dark background keeps vivid colours)
   const dialogAmountColour =
     flash === "up"
       ? "text-emerald-400"
@@ -225,9 +229,9 @@ export function CashOutButton({
         ) : (
           <Wallet className="w-3.5 h-3.5 mr-1.5" />
         )}
-        {t("bets.cash_out")} ·{" "}
+        {t("bets.cash_out")} —{" "}
         <span className={`transition-colors duration-300 ${buttonAmountColour}`}>
-          {formatCurrency(offer.offerAmount)}
+          {fmt(offer.offerAmount)}
         </span>
       </Button>
 
@@ -241,18 +245,18 @@ export function CashOutButton({
           <div className="space-y-3 py-2">
             <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">{t("bets.cash_out_stake")}</span>
-              <span className="font-semibold">{formatCurrency(stake)}</span>
+              <span className="font-semibold">{fmt(stake)}</span>
             </div>
             <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">{t("bets.cash_out_potential_win")}</span>
-              <span className="font-semibold">{formatCurrency(potentialWin)}</span>
+              <span className="font-semibold">{fmt(potentialWin)}</span>
             </div>
             <div className="flex justify-between text-sm items-center">
               <span className="text-muted-foreground flex items-center gap-1">
                 <TrendingDown className="w-3.5 h-3.5" /> {t("bets.cash_out_sacrificed")}
               </span>
               <span className="font-semibold text-destructive">
-                {formatCurrency(Math.max(0, potentialWin - offer.offerAmount))}
+                {fmt(Math.max(0, potentialWin - offer.offerAmount))}
               </span>
             </div>
             <div className="flex justify-between items-baseline pt-2 border-t border-border">
@@ -260,13 +264,13 @@ export function CashOutButton({
               <span
                 className={`font-black text-2xl transition-colors duration-300 ${dialogAmountColour}`}
               >
-                {formatCurrency(offer.offerAmount)}
+                {fmt(offer.offerAmount)}
               </span>
             </div>
             {isFetching && (
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
                 <Loader2 className="w-3 h-3 animate-spin" />
-                <span>Recalculating offer…</span>
+                <span>Recalculating offer...</span>
               </div>
             )}
             <div className="flex items-start gap-2 text-xs text-muted-foreground bg-accent/40 rounded-md p-2 mt-2">
