@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useSearch, useLocation } from "wouter";
 import { useListFixtures, useListLeagues, useListSports } from "@workspace/api-client-react";
 import type { ListFixturesParams, League } from "@workspace/api-client-react";
@@ -528,6 +528,13 @@ export default function SportsPage() {
   // URLSearchParams.get() already decodes the value — do not decode again.
   const fromParam = params.get("from");
   const [activeTab, setActiveTab] = useState<SportsTab>("today");
+  const [tick, setTick] = useState(0);
+
+  // Re-render periodically so "today/tomorrow" boundaries and upcoming filtering stay current.
+  useEffect(() => {
+    const id = setInterval(() => setTick((t) => t + 1), 30_000);
+    return () => clearInterval(id);
+  }, []);
 
   // Fetch sports list so we can find football's ID for the default (no-param) view
   const { data: sportsData } = useListSports();
@@ -575,6 +582,7 @@ export default function SportsPage() {
   );
 
   const now = new Date();
+  void tick;
   const todayStart = startOfUtcDay(now);
   const todayEnd = endOfUtcDay(now);
   const tomorrowStart = new Date(todayStart); tomorrowStart.setUTCDate(tomorrowStart.getUTCDate() + 1);
