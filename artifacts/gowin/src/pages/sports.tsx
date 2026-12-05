@@ -606,7 +606,7 @@ export default function SportsPage() {
     enabled: !showLeagueBrowser && readyToFetch,
     refetchInterval: 15 * 1000,
     queryFn: async () => {
-      const { data } = await api.get("/fixtures", { params: queryParams });
+      const { data } = await api.get("/api/fixtures", { params: queryParams });
       return data;
     },
   });
