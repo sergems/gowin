@@ -370,6 +370,12 @@ export default function AdminWithdrawals() {
                   <div className="text-right ml-14 sm:ml-0">
                     <p className="text-2xl font-black">{formatMoney(w.amount, (w as any).currency || "USD")}</p>
                     <p className="text-xs text-muted-foreground">{w.currency ?? "USD"}</p>
+                    {Number((w as any).feeAmount) > 0 && (
+                      <p className="text-[11px] text-muted-foreground mt-1">
+                        Fee: {formatMoney(Number((w as any).feeAmount), (w as any).currency || "USD")}
+                        {" · "}Net: {formatMoney(Number((w as any).netAmount ?? w.amount), (w as any).currency || "USD")}
+                      </p>
+                    )}
                   </div>
                 </div>
 

@@ -55,6 +55,8 @@ function operatorLabel(code: string | null) {
 interface Withdrawal {
   id: number;
   amount: number;
+  feeAmount?: number | string | null;
+  netAmount?: number | string | null;
   currency: string;
   bankDetails: string;
   phoneNumber: string | null;
@@ -68,6 +70,8 @@ interface KelpayConfig {
   enabled: boolean;
   depositsEnabled: boolean;
   withdrawalsEnabled: boolean;
+  withdrawalFeeEnabled?: boolean;
+  withdrawalFeePercent?: number;
   minDeposit: number;
   maxDeposit: number;
   minWithdrawal: number;
@@ -371,13 +375,22 @@ export default function Wallet() {
   const withdrawAmountNum = parseFloat(withdrawAmount);
   const selectedWithdrawWallet = withdrawCurrency === "CDF" ? cdfWallet : (usdWallet ?? wallet);
   const availableBalance = Number(selectedWithdrawWallet?.balance ?? 0);
+  const withdrawFeeRate = kpConfig?.withdrawalFeeEnabled === false ? 0 : 0.025;
+  const withdrawFeeAmount = Number.isFinite(withdrawAmountNum) && withdrawAmountNum > 0
+    ? Math.round(withdrawAmountNum * withdrawFeeRate * 100) / 100
+    : 0;
+  const withdrawNetAmount = Number.isFinite(withdrawAmountNum) && withdrawAmountNum > 0
+    ? Math.round((withdrawAmountNum - withdrawFeeAmount) * 100) / 100
+    : 0;
   const withdrawError = !withdrawAmount
     ? ""
     : !Number.isFinite(withdrawAmountNum) || withdrawAmountNum <= 0
       ? t("wallet.invalid_amount")
       : withdrawAmountNum > availableBalance
         ? t("wallet.insufficient_balance")
-        : "";
+        : withdrawNetAmount <= 0
+          ? t("wallet.amount_too_small_after_fee")
+          : "";
 
   return (
     <div className="space-y-4">
@@ -716,6 +729,22 @@ export default function Wallet() {
                   onChange={(e) => setWithdrawAmount(e.target.value)}
                   className="text-lg font-semibold"
                 />
+                {Number.isFinite(withdrawAmountNum) && withdrawAmountNum > 0 && withdrawFeeRate > 0 && (
+                  <div className="rounded-md border border-border bg-accent/30 p-3 space-y-1.5 text-sm">
+                    <div className="flex items-center justify-between text-muted-foreground">
+                      <span>{t("wallet.admin_fee")}</span>
+                      <span className="font-medium text-foreground">
+                        {withdrawCurrency === "CDF" ? `${withdrawFeeAmount.toLocaleString()} CDF` : `$${withdrawFeeAmount.toFixed(2)}`}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-muted-foreground">{t("wallet.you_will_receive")}</span>
+                      <span className="font-semibold text-primary">
+                        {withdrawCurrency === "CDF" ? `${withdrawNetAmount.toLocaleString()} CDF` : `$${withdrawNetAmount.toFixed(2)}`}
+                      </span>
+                    </div>
+                  </div>
+                )}
                 {withdrawError && <p className="text-xs text-destructive" role="alert">{withdrawError}</p>}
 
                 <Button
@@ -767,10 +796,15 @@ export default function Wallet() {
                 <div key={w.id} data-premium-row className="flex items-center justify-between p-3 border border-border bg-card">
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 mb-0.5 flex-wrap">
-                      <span className="font-bold text-sm">{formatCurrency(w.amount)}</span>
+                      <span className="font-bold text-sm">{formatMoney(w.amount, w.currency ?? "USD")}</span>
                       <span className="text-[10px] px-1.5 py-0.5 rounded bg-accent text-muted-foreground font-medium">{w.currency ?? "USD"}</span>
                       <StatusBadge status={w.status} />
                     </div>
+                    {Number(w.feeAmount) > 0 && (
+                      <p className="text-[10px] text-muted-foreground">
+                        {t("wallet.admin_fee")}: {formatMoney(Number(w.feeAmount), w.currency ?? "USD")} · {t("wallet.you_will_receive")}: {formatMoney(Number(w.netAmount ?? w.amount), w.currency ?? "USD")}
+                      </p>
+                    )}
                     <p className="text-[10px] text-muted-foreground break-all truncate max-w-full" title={w.phoneNumber ?? w.bankDetails ?? ""}>{w.phoneNumber ?? w.bankDetails}</p>
                     <p className="text-[10px] text-muted-foreground">{format(new Date(w.createdAt), "PP p")}</p>
                     {w.kelpayStatus && (

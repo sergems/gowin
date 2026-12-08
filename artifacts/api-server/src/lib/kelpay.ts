@@ -21,6 +21,7 @@ export interface KelpayConfig {
   enabled: boolean;
   depositsEnabled: boolean;
   withdrawalsEnabled: boolean;
+  withdrawalFeeEnabled: boolean;
   minDeposit: number;
   maxDeposit: number;
   minWithdrawal: number;
@@ -45,6 +46,7 @@ export async function getKelpayConfig(): Promise<KelpayConfig | null> {
     enabled,
     depositsEnabled,
     withdrawalsEnabled,
+    withdrawalFeeEnabled,
     minDep,
     maxDep,
     minWith,
@@ -56,6 +58,7 @@ export async function getKelpayConfig(): Promise<KelpayConfig | null> {
     getMetaSetting("kelpay_enabled"),
     getMetaSetting("kelpay_deposits_enabled"),
     getMetaSetting("kelpay_withdrawals_enabled"),
+    getMetaSetting("kelpay_withdrawal_fee_enabled"),
     getMetaSetting("kelpay_min_deposit"),
     getMetaSetting("kelpay_max_deposit"),
     getMetaSetting("kelpay_min_withdrawal"),
@@ -77,6 +80,8 @@ export async function getKelpayConfig(): Promise<KelpayConfig | null> {
     enabled: isEnabled(enabled),
     depositsEnabled: isEnabled(depositsEnabled),
     withdrawalsEnabled: isEnabled(withdrawalsEnabled),
+    // Default ON when unset (feature requested), admin can disable in settings.
+    withdrawalFeeEnabled: withdrawalFeeEnabled === null ? true : isEnabled(withdrawalFeeEnabled),
     minDeposit,
     maxDeposit,
     minWithdrawal,

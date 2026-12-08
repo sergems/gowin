@@ -57,6 +57,8 @@ router.get("/kelpay/config", async (_req, res): Promise<void> => {
     enabled: config.enabled,
     depositsEnabled: config.depositsEnabled,
     withdrawalsEnabled: config.withdrawalsEnabled,
+    withdrawalFeeEnabled: config.withdrawalFeeEnabled,
+    withdrawalFeePercent: 2.5,
     minDeposit: config.minDeposit,
     maxDeposit: config.maxDeposit,
     minWithdrawal: config.minWithdrawal,
@@ -522,7 +524,7 @@ async function handlePayoutCallback(
         .select()
         .from(walletsTable)
         .where(eq(walletsTable.userId, row.userId));
-      const wallet = wallets.find((w) => w.currency === (row.currency ?? "USD")) ?? wallets[0];
+      const wallet = wallets.find((w) => w.currency === (row.currency ?? "USD"));
       if (wallet) {
         await tx
           .update(walletsTable)
@@ -531,6 +533,7 @@ async function handlePayoutCallback(
         await tx.insert(transactionsTable).values({
           walletId: wallet.id,
           amount: row.amount,
+          currency: (row.currency ?? wallet.currency ?? "USD") as any,
           type: "credit",
           description: `Kelpay payout failed — refund for withdrawal #${row.id}`,
         });

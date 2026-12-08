@@ -13,6 +13,13 @@ import crypto from "crypto";
 
 const router = Router();
 const MAX_STATUS_CHECKS = 3;
+const WITHDRAWAL_FEE_RATE = 0.025; // 2.5% admin fee
+
+function calcWithdrawalFee(grossAmount: number): { feeAmount: number; netAmount: number } {
+  const feeAmount = Math.round(grossAmount * WITHDRAWAL_FEE_RATE * 100) / 100;
+  const netAmount = Math.round((grossAmount - feeAmount) * 100) / 100;
+  return { feeAmount, netAmount };
+}
 
 type WithdrawalRow = typeof withdrawalsTable.$inferSelect;
 
@@ -51,6 +58,7 @@ async function restoreWallet(
       await tx.insert(transactionsTable).values({
         walletId: wallet.id,
         amount: claimed.amount,
+        currency: (claimed.currency ?? wallet.currency ?? "USD") as any,
         type: "credit",
         description: `Kelpay payout failed — refund for withdrawal #${claimed.id}`,
       });
@@ -162,6 +170,15 @@ router.post("/wallet/withdrawal-request", requireAuth, rateLimit({ windowMs: 10 
     return;
   }
 
+  const feeEnabled = config.withdrawalFeeEnabled !== false;
+  const { feeAmount, netAmount } = feeEnabled
+    ? calcWithdrawalFee(parsedAmount)
+    : { feeAmount: 0, netAmount: parsedAmount };
+  if (netAmount <= 0) {
+    res.status(400).json({ error: "Withdrawal amount is too small after admin fee" });
+    return;
+  }
+
   // Conditional debit: never let two concurrent requests overspend the balance.
   const [debited] = await db
     .update(walletsTable)
@@ -178,6 +195,8 @@ router.post("/wallet/withdrawal-request", requireAuth, rateLimit({ windowMs: 10 
     .values({
       userId: req.userId!,
       amount: parsedAmount.toFixed(2),
+      feeAmount: feeAmount.toFixed(2),
+      netAmount: netAmount.toFixed(2),
       bankDetails: normalizedPhone,
       status: "pending",
       currency: walletCurrency,
@@ -189,12 +208,15 @@ router.post("/wallet/withdrawal-request", requireAuth, rateLimit({ windowMs: 10 
   await db.insert(transactionsTable).values({
     walletId: wallet.id,
     amount: parsedAmount.toFixed(2),
+    currency: walletCurrency,
     type: "debit",
-    description: `Withdrawal request #${withdrawal.id}`,
+    description: feeAmount > 0
+      ? `Withdrawal request #${withdrawal.id} (admin fee ${feeAmount.toFixed(2)} ${walletCurrency})`
+      : `Withdrawal request #${withdrawal.id}`,
   });
 
-  void auditLog({ req, action: "withdrawal.requested", entityType: "withdrawal", entityId: withdrawal.id, details: { amount: parsedAmount, currency: walletCurrency, phoneNumber: normalizedPhone } });
-  res.status(201).json({ ...withdrawal, amount: parseFloat(withdrawal.amount) });
+  void auditLog({ req, action: "withdrawal.requested", entityType: "withdrawal", entityId: withdrawal.id, details: { amount: parsedAmount, feeAmount, netAmount, currency: walletCurrency, phoneNumber: normalizedPhone } });
+  res.status(201).json({ ...withdrawal, amount: parseFloat(withdrawal.amount), feeAmount, netAmount });
 });
 
 // ── User: list own withdrawals ───────────────────────────────────────────────
@@ -307,6 +329,7 @@ router.patch("/admin/withdrawals/:id", requireAdminOrManager, async (req: AuthRe
         await tx.insert(transactionsTable).values({
           walletId: wallet.id,
           amount: withdrawal.amount,
+          currency: (withdrawal.currency ?? wallet.currency ?? "USD") as any,
           type: "credit",
           description: `Withdrawal #${withdrawal.id} rejected — refund`,
         });
@@ -381,10 +404,11 @@ router.post("/admin/withdrawals/:id/kelpay-payout", requireAdmin, async (req: Au
   }
 
   try {
+    const payoutAmount = parseFloat((withdrawal as any).netAmount ?? withdrawal.amount);
     const result = await initiatePayout(config, {
       reference: payoutId,
       phoneNumber,
-      amount: parseFloat(withdrawal.amount),
+      amount: payoutAmount,
       currency: withdrawal.currency ?? "USD",
       description: "GoWin Payout",
       callbackUrl: await callbackUrl(),
@@ -588,10 +612,11 @@ router.post("/clerk/withdrawals/:id/authorize", requirePaymentClerk, async (req:
   }
 
   try {
+    const payoutAmount = parseFloat((withdrawal as any).netAmount ?? withdrawal.amount);
     const result = await initiatePayout(config, {
       reference: payoutId,
       phoneNumber,
-      amount: parseFloat(withdrawal.amount),
+      amount: payoutAmount,
       currency: withdrawal.currency ?? "USD",
       description: "GoWin Payout",
       callbackUrl: await callbackUrl(),
@@ -669,6 +694,7 @@ router.post("/clerk/withdrawals/:id/reject", requirePaymentClerk, async (req: Au
       await tx.insert(transactionsTable).values({
         walletId: wallet.id,
         amount: withdrawal.amount,
+        currency: (withdrawal.currency ?? wallet.currency ?? "USD") as any,
         type: "credit",
         description: `Withdrawal rejected by payment clerk — refunded`,
       });

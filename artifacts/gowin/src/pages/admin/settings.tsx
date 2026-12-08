@@ -773,6 +773,7 @@ function KelpaySettingsCard({ token, compact }: { token: string | null; compact:
   const [enabled, setEnabled] = useState(true);
   const [depositsEnabled, setDepositsEnabled] = useState(true);
   const [withdrawalsEnabled, setWithdrawalsEnabled] = useState(true);
+  const [withdrawalFeeEnabled, setWithdrawalFeeEnabled] = useState(true);
   const [minDeposit, setMinDeposit] = useState("1");
   const [maxDeposit, setMaxDeposit] = useState("10000");
   const [minWithdrawal, setMinWithdrawal] = useState("1");
@@ -805,6 +806,7 @@ function KelpaySettingsCard({ token, compact }: { token: string | null; compact:
       setEnabled(kpSettings.enabled ?? true);
       setDepositsEnabled(kpSettings.depositsEnabled ?? true);
       setWithdrawalsEnabled(kpSettings.withdrawalsEnabled ?? true);
+      setWithdrawalFeeEnabled(kpSettings.withdrawalFeeEnabled ?? true);
       setMinDeposit(kpSettings.minDeposit ?? "1");
       setMaxDeposit(kpSettings.maxDeposit ?? "10000");
       setMinWithdrawal(kpSettings.minWithdrawal ?? "1");
@@ -821,6 +823,7 @@ function KelpaySettingsCard({ token, compact }: { token: string | null; compact:
         enabled,
         depositsEnabled,
         withdrawalsEnabled,
+        withdrawalFeeEnabled,
         minDeposit,
         maxDeposit,
         minWithdrawal,
@@ -1000,6 +1003,14 @@ function KelpaySettingsCard({ token, compact }: { token: string | null; compact:
                 <div><p className="text-xs font-semibold">Withdrawals</p><p className="text-xs text-muted-foreground">Allow mobile payouts</p></div>
                 <Switch checked={withdrawalsEnabled} onCheckedChange={setWithdrawalsEnabled} />
               </div>
+            </div>
+
+            <div className="flex items-center justify-between p-3 rounded-lg border border-border">
+              <div>
+                <p className="text-xs font-semibold">Withdrawal admin fee (2.5%)</p>
+                <p className="text-xs text-muted-foreground">Deduct 2.5% admin fee from withdrawal amount (user receives amount minus fee)</p>
+              </div>
+              <Switch checked={withdrawalFeeEnabled} onCheckedChange={setWithdrawalFeeEnabled} />
             </div>
 
             <div className="grid grid-cols-2 gap-3">

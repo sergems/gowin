@@ -16,6 +16,8 @@ export const withdrawalsTable = pgTable("withdrawals", {
   id: serial("id").primaryKey(),
   userId: integer("user_id").notNull().references(() => usersTable.id, { onDelete: "cascade" }),
   amount: numeric("amount", { precision: 15, scale: 2 }).notNull(),
+  feeAmount: numeric("fee_amount", { precision: 15, scale: 2 }).notNull().default("0"),
+  netAmount: numeric("net_amount", { precision: 15, scale: 2 }),
   bankDetails: text("bank_details").notNull(),
   status: withdrawalStatusEnum("status").notNull().default("pending"),
   adminNote: text("admin_note"),

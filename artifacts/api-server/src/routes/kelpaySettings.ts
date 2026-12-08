@@ -26,6 +26,7 @@ router.get("/admin/kelpay/settings", requireAdmin, async (_req, res): Promise<vo
     enabled,
     depositsEnabled,
     withdrawalsEnabled,
+    withdrawalFeeEnabled,
     minDep,
     maxDep,
     minWith,
@@ -38,6 +39,7 @@ router.get("/admin/kelpay/settings", requireAdmin, async (_req, res): Promise<vo
     getMetaSetting("kelpay_enabled"),
     getMetaSetting("kelpay_deposits_enabled"),
     getMetaSetting("kelpay_withdrawals_enabled"),
+    getMetaSetting("kelpay_withdrawal_fee_enabled"),
     getMetaSetting("kelpay_min_deposit"),
     getMetaSetting("kelpay_max_deposit"),
     getMetaSetting("kelpay_min_withdrawal"),
@@ -52,6 +54,7 @@ router.get("/admin/kelpay/settings", requireAdmin, async (_req, res): Promise<vo
     enabled: enabled === "true" || enabled === "1" || enabled === "yes",
     depositsEnabled: depositsEnabled === "true" || depositsEnabled === "1" || depositsEnabled === "yes",
     withdrawalsEnabled: withdrawalsEnabled === "true" || withdrawalsEnabled === "1" || withdrawalsEnabled === "yes",
+    withdrawalFeeEnabled: withdrawalFeeEnabled === null ? true : (withdrawalFeeEnabled === "true" || withdrawalFeeEnabled === "1" || withdrawalFeeEnabled === "yes"),
     minDeposit: minDep ?? "1",
     maxDeposit: maxDep ?? "10000",
     minWithdrawal: minWith ?? "1",
@@ -70,6 +73,7 @@ router.put("/admin/kelpay/settings", requireAdmin, async (req, res): Promise<voi
     enabled,
     depositsEnabled,
     withdrawalsEnabled,
+    withdrawalFeeEnabled,
     minDeposit,
     maxDeposit,
     minWithdrawal,
@@ -93,6 +97,9 @@ router.put("/admin/kelpay/settings", requireAdmin, async (req, res): Promise<voi
   }
   if (typeof withdrawalsEnabled === "boolean") {
     updates.push(setMetaSetting("kelpay_withdrawals_enabled", String(withdrawalsEnabled)));
+  }
+  if (typeof withdrawalFeeEnabled === "boolean") {
+    updates.push(setMetaSetting("kelpay_withdrawal_fee_enabled", String(withdrawalFeeEnabled)));
   }
   if (minDeposit !== undefined) updates.push(setMetaSetting("kelpay_min_deposit", String(minDeposit)));
   if (maxDeposit !== undefined) updates.push(setMetaSetting("kelpay_max_deposit", String(maxDeposit)));
