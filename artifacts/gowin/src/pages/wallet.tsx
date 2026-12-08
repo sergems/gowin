@@ -369,13 +369,13 @@ export default function Wallet() {
           : "";
 
   const withdrawAmountNum = parseFloat(withdrawAmount);
-  const withdrawAmountUsd = Number.isFinite(withdrawAmountNum) ? parseAmount(withdrawAmountNum) : 0;
-  const availableBalance = Number(wallet?.balance ?? 0);
+  const selectedWithdrawWallet = withdrawCurrency === "CDF" ? cdfWallet : (usdWallet ?? wallet);
+  const availableBalance = Number(selectedWithdrawWallet?.balance ?? 0);
   const withdrawError = !withdrawAmount
     ? ""
-    : !Number.isFinite(withdrawAmountNum) || withdrawAmountUsd <= 0
+    : !Number.isFinite(withdrawAmountNum) || withdrawAmountNum <= 0
       ? t("wallet.invalid_amount")
-      : withdrawAmountUsd > availableBalance
+      : withdrawAmountNum > availableBalance
         ? t("wallet.insufficient_balance")
         : "";
 
@@ -442,7 +442,7 @@ export default function Wallet() {
                     : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
                 }`}
               >
-                <Smartphone className="w-3.5 h-3.5 shrink-0" /> Deposit
+                <Smartphone className="w-3.5 h-3.5 shrink-0" /> {t("wallet.tab_deposit")}
               </button>
               <button
                 type="button"
@@ -458,7 +458,7 @@ export default function Wallet() {
                     : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
                 }`}
               >
-                <Ticket className="w-3.5 h-3.5 shrink-0" /> Voucher
+                <Ticket className="w-3.5 h-3.5 shrink-0" /> {t("wallet.tab_voucher")}
               </button>
               <button
                 type="button"
@@ -474,7 +474,7 @@ export default function Wallet() {
                     : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
                 }`}
               >
-                <Minus className="w-3.5 h-3.5 shrink-0" /> Withdraw
+                <Minus className="w-3.5 h-3.5 shrink-0" /> {t("wallet.withdraw")}
               </button>
             </div>
           </CardHeader>
@@ -497,7 +497,7 @@ export default function Wallet() {
                     </div>
 
                     {/* Currency selector */}
-                    <div className="grid grid-cols-2 gap-2.5" role="group" aria-label="Deposit currency">
+                    <div className="grid grid-cols-2 gap-2.5" role="group" aria-label={t("wallet.deposit_currency")}>
                       {["USD", "CDF"].map((cur) => (
                         <button
                           key={cur}
@@ -526,7 +526,7 @@ export default function Wallet() {
                     )}
 
                     {/* Quick amounts — USD presets converted to CDF at the live rate */}
-                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-2" role="group" aria-label="Quick deposit amounts">
+                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-2" role="group" aria-label={t("wallet.quick_deposit_amounts")}>
                       {quickAmounts(depositCurrency, usdToCdf).map((amt, i) => {
                         const selected = depositAmount === String(amt);
                         return (
@@ -654,7 +654,7 @@ export default function Wallet() {
             {activeTab === "withdraw" && (
               <div className="space-y-4">
                 {/* Currency selector */}
-                <div className="grid grid-cols-2 gap-2.5" role="group" aria-label="Withdrawal currency">
+                <div className="grid grid-cols-2 gap-2.5" role="group" aria-label={t("wallet.withdrawal_currency")}>
                   {["USD", "CDF"].map((cur) => (
                     <button
                       key={cur}
@@ -681,7 +681,7 @@ export default function Wallet() {
                 />
 
                 {/* Quick amounts — same USD presets, converted for CDF */}
-                <div className="grid grid-cols-3 sm:grid-cols-5 gap-2" role="group" aria-label="Quick withdrawal amounts">
+                <div className="grid grid-cols-3 sm:grid-cols-5 gap-2" role="group" aria-label={t("wallet.quick_withdrawal_amounts")}>
                   {quickAmounts(withdrawCurrency, usdToCdf).map((amt, i) => {
                     const selected = withdrawAmount === String(amt);
                     return (

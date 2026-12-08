@@ -42,7 +42,7 @@ async function restoreWallet(
     result.row = claimed;
 
     const wallets = await tx.select().from(walletsTable).where(eq(walletsTable.userId, claimed.userId));
-    const wallet = wallets.find((w) => w.currency === (claimed.currency ?? "USD")) ?? wallets[0];
+    const wallet = wallets.find((w) => w.currency === (claimed.currency ?? "USD"));
     if (wallet) {
       await tx
         .update(walletsTable)
@@ -156,9 +156,9 @@ router.post("/wallet/withdrawal-request", requireAuth, rateLimit({ windowMs: 10 
 
   // Find the wallet for the requested currency
   const wallets = await db.select().from(walletsTable).where(eq(walletsTable.userId, req.userId!));
-  const wallet = wallets.find((w) => w.currency === walletCurrency) ?? wallets[0];
+  const wallet = wallets.find((w) => w.currency === walletCurrency);
   if (!wallet) {
-    res.status(404).json({ error: "Wallet not found" });
+    res.status(404).json({ error: `No ${walletCurrency} wallet found` });
     return;
   }
 
@@ -297,7 +297,7 @@ router.patch("/admin/withdrawals/:id", requireAdminOrManager, async (req: AuthRe
   // If rejected, refund the balance once with a transaction row.
   if (status === "rejected" && !withdrawal.betId) {
     const wallets = await db.select().from(walletsTable).where(eq(walletsTable.userId, withdrawal.userId));
-    const wallet = wallets.find((w) => w.currency === (withdrawal.currency ?? "USD")) ?? wallets[0];
+    const wallet = wallets.find((w) => w.currency === (withdrawal.currency ?? "USD"));
     if (wallet) {
       await db.transaction(async (tx) => {
         await tx
@@ -659,7 +659,7 @@ router.post("/clerk/withdrawals/:id/reject", requirePaymentClerk, async (req: Au
   }
 
   const wallets = await db.select().from(walletsTable).where(eq(walletsTable.userId, withdrawal.userId));
-  const wallet = wallets.find((w) => w.currency === (withdrawal.currency ?? "USD")) ?? wallets[0];
+  const wallet = wallets.find((w) => w.currency === (withdrawal.currency ?? "USD"));
   if (wallet) {
     await db.transaction(async (tx) => {
       await tx
